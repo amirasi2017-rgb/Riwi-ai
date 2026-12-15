@@ -641,3 +641,64 @@ function renderAdminPanel() {
     list.appendChild(card);
   }
 }
+
+const __riwoLightboxBound = true;
+function ensureLightboxDom() {
+  if (document.getElementById('imageLightbox')) return;
+  const box = document.createElement('div');
+  box.id = 'imageLightbox';
+  box.className = 'lightbox hidden';
+  box.innerHTML = `
+    <div class="lightbox-topbar">
+      <button id="lightboxDownloadBtn" type="button" class="btn-gold small-btn">⬇ دانلود تصویر</button>
+      <button id="lightboxCloseBtn" type="button" class="icon-btn" aria-label="Close">✕</button>
+    </div>
+    <div id="lightboxBody" class="lightbox-body"><img id="lightboxImg" alt="RIWO AI" /></div>
+  `;
+  document.body.appendChild(box);
+}
+
+ensureLightboxDom();
+document.getElementById('lightboxCloseBtn')?.addEventListener('click', () => {
+  document.getElementById('imageLightbox')?.classList.add('hidden');
+  const li = document.getElementById('lightboxImg');
+  if (li) li.src = '';
+});
+document.getElementById('lightboxBody')?.addEventListener('click', (e) => {
+  if (e.target.id === 'lightboxBody') {
+    document.getElementById('imageLightbox')?.classList.add('hidden');
+    const li = document.getElementById('lightboxImg');
+    if (li) li.src = '';
+  }
+});
+document.getElementById('lightboxDownloadBtn')?.addEventListener('click', async () => {
+  const li = document.getElementById('lightboxImg');
+  const src = li?.src;
+  const btn = document.getElementById('lightboxDownloadBtn');
+  if (!src || !btn) return;
+  btn.disabled = true;
+  try {
+    const { downloadPath } = await apiFetch('/api/images/prepare', {
+      method: 'POST', body: JSON.stringify({ imageData: src })
+    });
+    const url = apiUrl(downloadPath);
+    const w = window.open(url, '_blank', 'noopener');
+    if (!w) {
+      const a = document.createElement('a');
+      a.href = url; a.target = '_blank'; a.download = 'riwo-ai-image.jpg';
+      document.body.appendChild(a); a.click(); a.remove();
+    }
+  } catch (err) { alert(err.message); }
+  finally { btn.disabled = false; }
+});
+
+document.getElementById('chatMessages')?.addEventListener('click', (e) => {
+  const img = e.target.closest('img');
+  if (!img || !img.src) return;
+  ensureLightboxDom();
+  const li = document.getElementById('lightboxImg');
+  const dlBtn = document.getElementById('lightboxDownloadBtn');
+  if (li) li.src = img.src;
+  if (dlBtn) dlBtn.textContent = state.settings.language === 'en' ? '⬇ Download' : '⬇ دانلود تصویر';
+  document.getElementById('imageLightbox')?.classList.remove('hidden');
+});
