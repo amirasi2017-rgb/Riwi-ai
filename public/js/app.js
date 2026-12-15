@@ -161,9 +161,25 @@ function renderMessages() {
         const img = document.createElement('img');
         img.src = imgItem.imageData; img.alt = imgItem.prompt || 'RIWO AI';
         img.style.cssText = 'width:100%;max-width:420px;border-radius:14px;border:1px solid var(--border-gold);';
-        const dl = document.createElement('a');
-        dl.href = imgItem.imageData; dl.download = 'riwo-ai-image.jpg'; dl.className = 'source-chip';
+        const dl = document.createElement('button');
+        dl.type = 'button'; dl.className = 'source-chip'; dl.style.cursor = 'pointer';
         dl.textContent = '⬇ دانلود تصویر';
+        dl.addEventListener('click', async () => {
+          dl.disabled = true;
+          try {
+            const { downloadPath } = await apiFetch('/api/images/prepare', {
+              method: 'POST', body: JSON.stringify({ imageData: imgItem.imageData })
+            });
+            const url = apiUrl(downloadPath);
+            const w = window.open(url, '_blank', 'noopener');
+            if (!w) {
+              const a = document.createElement('a');
+              a.href = url; a.target = '_blank'; a.download = 'riwo-ai-image.jpg';
+              document.body.appendChild(a); a.click(); a.remove();
+            }
+          } catch (err) { alert(err.message); }
+          finally { dl.disabled = false; }
+        });
         wrap.append(img, dl); bubble.appendChild(wrap);
       }
       const links = msg.sources.filter((s) => s.url);
