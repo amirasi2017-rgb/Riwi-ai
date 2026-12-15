@@ -1,0 +1,8 @@
+{
+  "name": "RIWO AI — دستیار هوشمند خودکار",
+  "short_name": "RIWO AI",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#070709",
+  "theme_color": "#d4af37"
+}

@@ -1,0 +1,29 @@
+import dotenv from 'dotenv';
+import crypto from 'node:crypto';
+import path from 'node:path';
+
+dotenv.config();
+
+const isProd = process.env.NODE_ENV === 'production';
+let sessionSecret = process.env.SESSION_SECRET?.trim();
+if (!sessionSecret) {
+  sessionSecret = crypto.randomBytes(32).toString('hex');
+}
+
+export const env = {
+  port: Number(process.env.PORT || 3000),
+  nodeEnv: process.env.NODE_ENV || 'development',
+  isProd,
+  geminiApiKey: process.env.GEMINI_API_KEY?.trim() || '',
+  geminiModel: process.env.GEMINI_MODEL?.trim() || 'gemini-4-hydrogen',
+  geminiSearchModel: process.env.GEMINI_SEARCH_MODEL?.trim() || process.env.GEMINI_MODEL?.trim() || 'gemini-4-hydrogen',
+  dbPath: path.resolve(process.env.DB_PATH || './data/riwo.db'),
+  uploadDir: path.resolve(process.env.UPLOAD_DIR || './uploads'),
+  maxUploadBytes: Number(process.env.MAX_UPLOAD_MB || 10) * 1024 * 1024,
+  authMode: (process.env.AUTH_MODE || 'owner').toLowerCase() === 'multiuser' ? 'multiuser' : 'owner',
+  ownerName: process.env.OWNER_NAME?.trim() || 'Owner',
+  ownerEmail: process.env.OWNER_EMAIL?.trim() || 'owner@riwo.local',
+  ownerPin: process.env.OWNER_PIN?.trim() || '',
+  sessionSecret,
+  actionWebhookUrl: process.env.ACTION_WEBHOOK_URL?.trim() || ''
+};

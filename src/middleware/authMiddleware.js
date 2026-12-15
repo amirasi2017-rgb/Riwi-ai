@@ -1,0 +1,39 @@
+import { env } from '../config/env.js';
+import { COOKIE_NAME, parseCookies, verifySessionToken } from '../services/authService.js';
+
+export function attachAuth(repos) {
+  return (req, _res, next) => {
+    const authHeader = req.headers.authorization || '';
+    const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
+    const cookies = parseCookies(req);
+    const token = bearer || cookies[COOKIE_NAME];
+    const claims = token ? verifySessionToken(token) : null;
+
+    if (claims?.userId) {
+      const user = repos.users.findById(claims.userId);
+      if (user) {
+        req.user = user;
+        return next();
+      }
+    }
+
+    if (env.authMode === 'owner' && !env.ownerPin) {
+      req.user = repos.users.getOwner();
+      return next();
+    }
+
+    req.user = null;
+    return next();
+  };
+}
+
+export function requireAuth(req, res, next) {
+  if (!req.user) {
+    return res.status(401).json({
+      error: 'Authentication required',
+      authMode: env.authMode,
+      pinRequired: env.authMode === 'owner' && Boolean(env.ownerPin)
+    });
+  }
+  return next();
+}

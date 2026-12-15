@@ -1,0 +1,228 @@
+import { env } from '../config/env.js';
+import { attachmentToGeminiPart, generateWithTools, runGroundedWebSearch } from './geminiService.js';
+import { APPROVAL_REQUIRED_TOOLS, TOOL_DECLARATIONS, executeApprovedAction, executeSafeTool } from './toolsService.js';
+
+const PERSONALITY_PROMPTS = {
+  strategic: 'Analytical, proactive, structured, and executive-minded.',
+  concise: 'Ultra-concise, direct, high-signal, zero fluff.',
+  friendly: 'Warm, encouraging, approachable, and crystal clear.',
+  technical: 'Deeply technical, precise, engineering-focused.',
+  executive: 'Formal executive chief-of-staff focused on outcomes and risks.'
+};
+
+export function buildSystemInstruction({ settings, memories, user }) {
+  const langLabel = settings.language === 'en' ? 'English' : 'Persian (فارسی)';
+  const personalityDesc = PERSONALITY_PROMPTS[settings.personality] || PERSONALITY_PROMPTS.strategic;
+  const memoryLines = memories.length
+    ? memories.slice(0, 30).map((m) => `- [${m.id}] (${m.category}): ${m.content}`).join('\n')
+    : '(No saved memories yet)';
+
+  return [
+    `You are ${settings.assistant_name || 'RIWO AI'}, the personal autonomous AI assistant of ${user.name}.`,
+    `Current date/time (UTC): ${new Date().toISOString()}.`,
+    `Default language: ${langLabel}. Respond in the user's language, defaulting to ${langLabel}.`,
+    `Personality: ${personalityDesc}`,
+    settings.custom_instructions ? `Custom instructions:\n${settings.custom_instructions}` : '',
+    `Persistent User Memories:\n${memoryLines}`,
+    `AUTONOMOUS AGENT RULES:
+1. For complex/multi-step goals, call "create_execution_plan" first and update progress with "update_task_step".
+2. Use safe tools ("web_search", "calculate", "analyze_structured_data", "read_attachment", "save_memory", "list_memories") to gather real facts.
+3. APPROVAL GATE: NEVER send external messages, spend money, delete data/memories, publish content, or perform irreversible actions without calling "request_sensitive_action" (or "delete_memory") first.
+4. HONESTY RULE: NEVER claim a task succeeded unless tool output shows "ok: true".`
+  ].filter(Boolean).join('\n\n');
+}
+
+export async function runAgentTurn({
+  repos, user, conversation, userText, attachments = [], settings,
+  emit = () => {}, aiGenerator = generateWithTools, searchRunner = runGroundedWebSearch
+}) {
+  const memories = repos.memories.list(user.id);
+  const systemInstruction = buildSystemInstruction({ settings, memories, user });
+  const history = repos.messages.listByConversation(user.id, conversation.id, 30);
+  const contents = [];
+
+  for (const msg of history) {
+    if (msg.role === 'user' || msg.role === 'assistant') {
+      contents.push({ role: msg.role === 'assistant' ? 'model' : 'user', parts: [{ text: msg.content }] });
+    }
+  }
+
+  const savedUserMsg = repos.messages.create({
+    conversationId: conversation.id, userId: user.id, role: 'user',
+    content: userText, attachmentIds: attachments.map((a) => a.id)
+  });
+  emit('user_message', savedUserMsg);
+
+  if (history.length === 0 && userText.trim()) {
+    const renamed = repos.conversations.rename(user.id, conversation.id, userText.trim().replace(/\s+/g, ' ').slice(0, 48));
+    if (renamed) emit('conversation_updated', renamed);
+  }
+
+  const currentParts = [{ text: userText }];
+  for (const att of attachments) currentParts.push(await attachmentToGeminiPart(att));
+  contents.push({ role: 'user', parts: currentParts });
+
+  return executeAgentLoop({ repos, user, conversation, settings, systemInstruction, contents, emit, aiGenerator, searchRunner });
+}
+
+async function executeAgentLoop({
+  repos, user, conversation, settings, systemInstruction, contents, emit, aiGenerator, searchRunner,
+  initialTaskId = null, initialSources = [], initialTrace = []
+}) {
+  let activeTaskId = initialTaskId;
+  const collectedSources = [...initialSources];
+  const toolTrace = [...initialTrace];
+
+  for (let iter = 0; iter < 8; iter++) {
+    emit('status', { phase: 'thinking', iteration: iter + 1 });
+    const response = await aiGenerator({
+      model: env.geminiModel, contents, systemInstruction,
+      functionDeclarations: TOOL_DECLARATIONS, thinkingLevel: settings.thinking_level || 'MEDIUM'
+    });
+
+    const modelContent = response.candidates?.[0]?.content;
+    const functionCalls = response.functionCalls || [];
+
+    if (functionCalls.length === 0) {
+      const finalText = response.text || (settings.language === 'en' ? 'Completed.' : 'انجام شد.');
+      if (activeTaskId) {
+        const currentTask = repos.tasks.get(user.id, activeTaskId);
+        if (currentTask?.status === 'running') {
+          repos.tasks.updateStatus(user.id, activeTaskId, 'completed', finalText.slice(0, 300));
+          emit('task_updated', repos.tasks.get(user.id, activeTaskId));
+        }
+      }
+      const savedAssistantMsg = repos.messages.create({
+        conversationId: conversation.id, userId: user.id, role: 'assistant',
+        content: finalText, sources: deduplicateSources(collectedSources), toolTrace
+      });
+      emit('assistant_message', savedAssistantMsg);
+      emit('done', { messageId: savedAssistantMsg.id });
+      return { status: 'completed', message: savedAssistantMsg };
+    }
+
+    if (modelContent) contents.push(modelContent);
+    const functionResponseParts = [];
+
+    for (const call of functionCalls) {
+      const args = call.args || {};
+      emit('tool_start', { name: call.name, args });
+
+      if (APPROVAL_REQUIRED_TOOLS.has(call.name)) {
+        if (!activeTaskId) {
+          const implicitTask = repos.tasks.createWithSteps(user.id, {
+            conversationId: conversation.id,
+            title: args.title || (call.name === 'delete_memory' ? 'Delete Memory' : 'Sensitive Action'),
+            goal: args.description || args.reason || 'Approval-gated action',
+            steps: [{ title: args.title || call.name, tool_name: call.name }],
+            status: 'awaiting_approval'
+          });
+          activeTaskId = implicitTask.id;
+          repos.tasks.updateStep(user.id, activeTaskId, 0, { status: 'awaiting_approval', resultSummary: 'Waiting for user approval' });
+        } else {
+          repos.tasks.updateStatus(user.id, activeTaskId, 'awaiting_approval', 'Paused pending user approval');
+        }
+        const updatedTask = repos.tasks.get(user.id, activeTaskId);
+        if (updatedTask) emit('task_updated', updatedTask);
+
+        const approval = repos.approvals.create(user.id, {
+          conversationId: conversation.id, taskId: activeTaskId,
+          actionType: args.action_type || (call.name === 'delete_memory' ? 'delete_data' : 'irreversible_action'),
+          toolName: call.name,
+          title: args.title || (call.name === 'delete_memory' ? 'Delete Memory' : 'Approval Required'),
+          description: args.description || args.reason || 'Confirm action before execution.',
+          payload: args,
+          agentContext: { contents, pendingToolName: call.name, activeTaskId, collectedSources, toolTrace }
+        });
+        emit('approval_required', approval);
+        emit('done', { pausedForApproval: true, approvalId: approval.id });
+        return { status: 'awaiting_approval', approval };
+      }
+
+      const result = await executeSafeTool({
+        name: call.name, args, repos, userId: user.id, conversationId: conversation.id, activeTaskId, searchRunner
+      });
+
+      if ((call.name === 'create_execution_plan' || call.name === 'update_task_step') && result.ok) {
+        if (call.name === 'create_execution_plan') activeTaskId = result.task.id;
+        emit('task_updated', result.task);
+      } else if (call.name === 'save_memory' && result.ok) emit('memory_updated', result.memory);
+      else if (call.name === 'web_search' && Array.isArray(result.sources)) collectedSources.push(...result.sources);
+
+      toolTrace.push({ name: call.name, args, ok: result.ok !== false, summary: summarizeToolResult(call.name, result) });
+      emit('tool_result', { name: call.name, result });
+      functionResponseParts.push({ functionResponse: { name: call.name, response: result } });
+    }
+    contents.push({ role: 'user', parts: functionResponseParts });
+  }
+
+  const fallbackMsg = repos.messages.create({
+    conversationId: conversation.id, userId: user.id, role: 'assistant',
+    content: settings.language === 'en' ? 'Reached max autonomous steps for this turn.' : 'به حداکثر مراحل خودکار در این نوبت رسیدم.',
+    sources: deduplicateSources(collectedSources), toolTrace
+  });
+  emit('assistant_message', fallbackMsg);
+  emit('done', { messageId: fallbackMsg.id });
+  return { status: 'max_iterations', message: fallbackMsg };
+}
+
+export async function resumeAfterApproval({ repos, user, approval, decision, aiGenerator = generateWithTools, searchRunner = runGroundedWebSearch }) {
+  const settings = repos.settings.get(user.id);
+  const memories = repos.memories.list(user.id);
+  const systemInstruction = buildSystemInstruction({ settings, memories, user });
+  const conversation = repos.conversations.get(user.id, approval.conversation_id);
+  const ctx = approval.agentContext || {};
+  const contents = Array.isArray(ctx.contents) ? [...ctx.contents] : [];
+  const toolTrace = Array.isArray(ctx.toolTrace) ? [...ctx.toolTrace] : [];
+  const collectedSources = Array.isArray(ctx.collectedSources) ? [...ctx.collectedSources] : [];
+  const activeTaskId = approval.task_id || ctx.activeTaskId || null;
+
+  let executionResult;
+  if (decision === 'approve') {
+    executionResult = await executeApprovedAction({ approval, repos, userId: user.id });
+    repos.approvals.resolve(user.id, approval.id, { status: executionResult.ok ? 'executed' : 'failed', resolutionNote: executionResult.message });
+    if (activeTaskId) {
+      repos.tasks.updateStatus(user.id, activeTaskId, executionResult.ok ? 'running' : 'failed', executionResult.message);
+      const task = repos.tasks.get(user.id, activeTaskId);
+      const waitingStep = task?.steps?.find((s) => s.status === 'awaiting_approval');
+      if (waitingStep) {
+        repos.tasks.updateStep(user.id, activeTaskId, waitingStep.step_index, {
+          status: executionResult.ok ? 'completed' : 'failed', resultSummary: executionResult.message
+        });
+      }
+    }
+  } else {
+    executionResult = { ok: false, rejectedByUser: true, message: 'User rejected the sensitive action.' };
+    repos.approvals.resolve(user.id, approval.id, { status: 'rejected', resolutionNote: 'Rejected by user' });
+    if (activeTaskId) repos.tasks.updateStatus(user.id, activeTaskId, 'failed', 'Rejected by user');
+  }
+
+  toolTrace.push({ name: approval.tool_name, args: approval.payload, ok: executionResult.ok, summary: executionResult.message });
+
+  if (contents.length > 0) {
+    contents.push({ role: 'user', parts: [{ functionResponse: { name: approval.tool_name, response: executionResult } }] });
+    const resumed = await executeAgentLoop({
+      repos, user, conversation, settings, systemInstruction, contents, emit: () => {},
+      aiGenerator, searchRunner, initialTaskId: activeTaskId, initialSources: collectedSources, initialTrace: toolTrace
+    });
+    return {
+      approval: repos.approvals.get(user.id, approval.id),
+      executionResult, message: resumed.message || null,
+      task: activeTaskId ? repos.tasks.get(user.id, activeTaskId) : null
+    };
+  }
+  return { approval: repos.approvals.get(user.id, approval.id), executionResult, message: null, task: null };
+}
+
+function deduplicateSources(sources) {
+  const seen = new Set();
+  return sources.filter((s) => s?.url && !seen.has(s.url) && seen.add(s.url));
+}
+
+function summarizeToolResult(name, res) {
+  if (!res || res.ok === false) return res?.error || res?.message || 'Failed';
+  if (name === 'calculate') return `${res.expression} = ${res.result}`;
+  if (name === 'web_search') return `Found ${res.sources?.length || 0} sources`;
+  if (name === 'create_execution_plan') return `Created plan (${res.task?.steps?.length || 0} steps)`;
+  return 'Success';
+}

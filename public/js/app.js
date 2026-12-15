@@ -1,0 +1,398 @@
+import { apiFetch, apiUrl, clearAuthToken, getApiBase, saveAuthToken, setApiBase, streamChat } from './api.js';
+import { TRANSLATIONS, t } from './i18n.js';
+import { renderMarkdown } from './markdown.js';
+
+const state = {
+  user: null, authMode: 'owner', geminiConfigured: true, serverOnline: true,
+  settings: { language: 'fa', assistant_name: 'RIWO AI', personality: 'strategic', custom_instructions: '', auto_memory: true, thinking_level: 'MEDIUM' },
+  conversations: [], activeConversationId: null, messages: [], approvals: [],
+  pendingAttachments: [], tasks: [], pendingTaskApprovals: [], memories: [], activeView: 'chat', isStreaming: false
+};
+const $ = (id) => document.getElementById(id);
+
+async function bootstrap() {
+  applyLanguage(state.settings.language);
+  bindEvents();
+  $('setServerUrl').value = localStorage.getItem('riwo_api_base') || '';
+
+  try {
+    const session = await apiFetch('/api/auth/session');
+    state.authMode = session.authMode;
+    state.geminiConfigured = session.geminiConfigured;
+    state.serverOnline = true;
+    if (!session.authenticated) { showAuthOverlay(session); return; }
+    state.user = session.user;
+    await initializeWorkspace();
+  } catch {
+    state.serverOnline = false;
+    $('apiStatusPill').textContent = 'Offline';
+    $('geminiWarningBanner').textContent = t(state.settings.language, 'serverOffline');
+    $('geminiWarningBanner').classList.remove('hidden');
+  }
+}
+
+function showAuthOverlay(session) {
+  $('authOverlay').classList.remove('hidden');
+  $('pinForm').classList.add('hidden'); $('loginForm').classList.add('hidden'); $('registerForm').classList.add('hidden');
+  const lang = state.settings.language;
+  if (session.pinRequired) {
+    $('authSubtitle').textContent = t(lang, 'pinPrompt'); $('pinSubmitBtn').textContent = t(lang, 'unlock');
+    $('pinForm').classList.remove('hidden');
+  } else {
+    $('authSubtitle').textContent = t(lang, 'loginPrompt'); $('loginSubmitBtn').textContent = t(lang, 'login');
+    $('toggleRegisterBtn').textContent = t(lang, 'noAccount'); $('regSubmitBtn').textContent = t(lang, 'register');
+    $('toggleLoginBtn').textContent = t(lang, 'hasAccount'); $('loginForm').classList.remove('hidden');
+  }
+}
+
+async function initializeWorkspace() {
+  $('authOverlay').classList.add('hidden');
+  if (state.authMode === 'multiuser') $('logoutBtn').classList.remove('hidden');
+  const [{ settings }, convData, tasksData, memData] = await Promise.all([
+    apiFetch('/api/settings'), apiFetch('/api/conversations'), apiFetch('/api/tasks'), apiFetch('/api/memories')
+  ]);
+  state.settings = settings; state.conversations = convData.conversations;
+  state.tasks = tasksData.tasks; state.pendingTaskApprovals = tasksData.pendingApprovals; state.memories = memData.memories;
+
+  applyLanguage(settings.language);
+  populateSettingsForm();
+  renderWarningBanner();
+  renderConversations();
+  renderTasksDashboard();
+  renderMemories();
+  updateTaskBadges();
+  if (state.conversations.length > 0) await loadConversation(state.conversations[0].id);
+  else renderMessages();
+}
+
+function applyLanguage(lang) {
+  const safeLang = lang === 'en' ? 'en' : 'fa';
+  document.documentElement.lang = safeLang;
+  document.documentElement.dir = safeLang === 'fa' ? 'rtl' : 'ltr';
+  document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(safeLang, el.dataset.i18n); });
+  $('chatInput').placeholder = t(safeLang, 'chatPlaceholder');
+  $('memoryContentInput').placeholder = t(safeLang, 'memoryPlaceholder');
+  $('langToggleTop').textContent = safeLang === 'fa' ? 'FA' : 'EN';
+  $('apiStatusPill').textContent = !state.serverOnline ? 'Offline' : (state.geminiConfigured ? 'Gemini Ready' : 'API Key Needed');
+  $('activeViewTitle').textContent = state.settings.assistant_name || 'RIWO AI';
+  if (state.messages.length === 0) renderMessages();
+}
+
+function renderWarningBanner() {
+  const banner = $('geminiWarningBanner');
+  if (!state.serverOnline) { banner.textContent = t(state.settings.language, 'serverOffline'); banner.classList.remove('hidden'); }
+  else if (!state.geminiConfigured) { banner.textContent = t(state.settings.language, 'geminiMissing'); banner.classList.remove('hidden'); }
+  else banner.classList.add('hidden');
+}
+
+function renderConversations() {
+  const container = $('conversationList');
+  container.innerHTML = '';
+  for (const conv of state.conversations) {
+    const item = document.createElement('div');
+    item.className = `conv-item ${conv.id === state.activeConversationId ? 'active' : ''}`;
+    const titleSpan = document.createElement('span');
+    titleSpan.className = 'conv-title'; titleSpan.textContent = conv.title;
+    item.appendChild(titleSpan);
+    const delBtn = document.createElement('button');
+    delBtn.className = 'conv-del'; delBtn.textContent = '✕';
+    delBtn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      await apiFetch(`/api/conversations/${conv.id}`, { method: 'DELETE' });
+      state.conversations = state.conversations.filter((c) => c.id !== conv.id);
+      if (state.activeConversationId === conv.id) {
+        state.activeConversationId = state.conversations[0]?.id || null;
+        if (state.activeConversationId) await loadConversation(state.activeConversationId);
+        else { state.messages = []; state.approvals = []; renderMessages(); }
+      }
+      renderConversations();
+    });
+    item.appendChild(delBtn);
+    item.addEventListener('click', async () => { await loadConversation(conv.id); switchView('chat'); closeMobileSidebar(); });
+    container.appendChild(item);
+  }
+}
+
+async function loadConversation(id) {
+  state.activeConversationId = id; renderConversations();
+  const data = await apiFetch(`/api/conversations/${id}/messages`);
+  state.messages = data.messages; state.approvals = data.approvals || [];
+  renderMessages();
+}
+
+function renderMessages() {
+  const container = $('chatMessages');
+  container.innerHTML = '';
+  const lang = state.settings.language;
+  if (state.messages.length === 0) {
+    const hero = document.createElement('div');
+    hero.className = 'welcome-hero';
+    hero.innerHTML = `<div class="brand-emblem">R</div><h2>${escapeText(t(lang, 'welcomeTitle'))}</h2><p class="muted">${escapeText(t(lang, 'welcomeSubtitle'))}</p>`;
+    const chips = document.createElement('div');
+    chips.className = 'prompt-chips';
+    for (const p of TRANSLATIONS[lang].prompts) {
+      const btn = document.createElement('button');
+      btn.className = 'prompt-chip'; btn.textContent = p;
+      btn.addEventListener('click', () => { $('chatInput').value = p; $('chatForm').requestSubmit(); });
+      chips.appendChild(btn);
+    }
+    hero.appendChild(chips); container.appendChild(hero); return;
+  }
+
+  for (const msg of state.messages) {
+    const row = document.createElement('div');
+    row.className = `msg-row ${msg.role}`;
+    const bubble = document.createElement('div');
+    bubble.className = 'msg-bubble';
+    if (msg.attachmentIds?.length) {
+      const attWrap = document.createElement('div');
+      attWrap.className = 'msg-attachments';
+      for (const attId of msg.attachmentIds) {
+        const link = document.createElement('a');
+        link.href = apiUrl(`/api/uploads/${attId}`); link.target = '_blank'; link.className = 'msg-att-chip';
+        link.textContent = `📎 ${attId.slice(0, 8)}`; attWrap.appendChild(link);
+      }
+      bubble.appendChild(attWrap);
+    }
+    const body = document.createElement('div');
+    body.className = 'md-body';
+    body.innerHTML = msg.role === 'user' ? `<p>${escapeText(msg.content).replace(/\n/g, '<br>')}</p>` : renderMarkdown(msg.content);
+    bubble.appendChild(body);
+
+    if (msg.sources?.length) {
+      const sourcesDiv = document.createElement('div');
+      sourcesDiv.className = 'sources-row';
+      for (const src of msg.sources) {
+        const a = document.createElement('a');
+        a.className = 'source-chip'; a.href = src.url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+        a.textContent = `🔗 ${src.title || src.url}`; sourcesDiv.appendChild(a);
+      }
+      bubble.appendChild(sourcesDiv);
+    }
+    if (msg.toolTrace?.length) {
+      const details = document.createElement('details');
+      details.className = 'tool-trace-details';
+      const summary = document.createElement('summary');
+      summary.textContent = `${t(lang, 'toolTrace')} (${msg.toolTrace.length})`;
+      details.appendChild(summary);
+      for (const tr of msg.toolTrace) {
+        const item = document.createElement('div');
+        item.className = 'tool-trace-item';
+        item.textContent = `${tr.ok ? '✓' : '✕'} ${tr.name}: ${tr.summary}`;
+        details.appendChild(item);
+      }
+      bubble.appendChild(details);
+    }
+    row.appendChild(bubble); container.appendChild(row);
+  }
+  for (const app of state.approvals.filter((a) => a.status === 'pending')) container.appendChild(createApprovalCard(app, true));
+  container.scrollTop = container.scrollHeight;
+}
+
+function createApprovalCard(approval, inline = false) {
+  const lang = state.settings.language;
+  const card = document.createElement('div');
+  card.className = `card approval-card ${inline ? 'msg-row' : ''}`;
+  card.innerHTML = `
+    <div class="card-top">
+      <div><strong>⚠ ${escapeText(approval.title)}</strong><div class="muted">${escapeText(approval.action_type)}</div></div>
+      <span class="badge badge-awaiting_approval">${escapeText(approval.status)}</span>
+    </div>
+    <p>${escapeText(approval.description)}</p>
+  `;
+  if (approval.status === 'pending') {
+    const actions = document.createElement('div');
+    actions.className = 'approval-actions';
+    const approveBtn = document.createElement('button');
+    approveBtn.className = 'btn-gold'; approveBtn.textContent = t(lang, 'approve');
+    const rejectBtn = document.createElement('button');
+    rejectBtn.className = 'btn-danger'; rejectBtn.textContent = t(lang, 'reject');
+    approveBtn.addEventListener('click', () => handleApprovalDecision(approval.id, 'approve', approveBtn, rejectBtn));
+    rejectBtn.addEventListener('click', () => handleApprovalDecision(approval.id, 'reject', approveBtn, rejectBtn));
+    actions.append(approveBtn, rejectBtn); card.appendChild(actions);
+  }
+  return card;
+}
+
+async function handleApprovalDecision(approvalId, decision, btnA, btnB) {
+  btnA.disabled = true; btnB.disabled = true;
+  try {
+    await apiFetch(`/api/approvals/${approvalId}/resolve`, { method: 'POST', body: JSON.stringify({ decision }) });
+    if (state.activeConversationId) await loadConversation(state.activeConversationId);
+    await refreshTasks();
+  } catch (err) { alert(err.message); btnA.disabled = false; btnB.disabled = false; }
+}
+
+async function handleSendMessage(e) {
+  e.preventDefault();
+  if (state.isStreaming) return;
+  const text = $('chatInput').value.trim();
+  if (!text) return;
+  state.isStreaming = true; $('sendBtn').disabled = true;
+  $('chatInput').value = ''; $('chatInput').style.height = 'auto';
+  const attachmentIds = state.pendingAttachments.map((a) => a.id);
+  state.pendingAttachments = []; renderAttachmentPreview();
+  const liveBar = $('agentLiveBar'), liveText = $('agentLiveText');
+  liveText.textContent = t(state.settings.language, 'thinking'); liveBar.classList.remove('hidden');
+
+  try {
+    await streamChat({
+      conversationId: state.activeConversationId, message: text, attachmentIds,
+      onEvent: async (event, data) => {
+        if (event === 'conversation') {
+          state.activeConversationId = data.id;
+          if (!state.conversations.some((c) => c.id === data.id)) { state.conversations.unshift(data); renderConversations(); }
+        } else if (event === 'conversation_updated') {
+          const idx = state.conversations.findIndex((c) => c.id === data.id);
+          if (idx !== -1) state.conversations[idx] = data; renderConversations();
+        } else if (event === 'user_message' || event === 'assistant_message') { state.messages.push(data); renderMessages(); }
+        else if (event === 'tool_start') liveText.textContent = `⚡ ${data.name}...`;
+        else if (event === 'task_updated') await refreshTasks();
+        else if (event === 'memory_updated') { state.memories.unshift(data); renderMemories(); }
+        else if (event === 'approval_required') { state.approvals.push(data); renderMessages(); await refreshTasks(); }
+        else if (event === 'error') { state.messages.push({ role: 'assistant', content: `⚠ ${data.error}` }); renderMessages(); }
+      }
+    });
+  } catch (err) {
+    state.messages.push({ role: 'assistant', content: `⚠ ${err.message}` }); renderMessages();
+  } finally {
+    state.isStreaming = false; $('sendBtn').disabled = false; liveBar.classList.add('hidden');
+  }
+}
+
+async function handleFileSelect(e) {
+  for (const file of [...(e.target.files || [])]) {
+    const fd = new FormData(); fd.append('file', file);
+    if (state.activeConversationId) fd.append('conversationId', state.activeConversationId);
+    try {
+      const { attachment } = await apiFetch('/api/uploads', { method: 'POST', body: fd });
+      state.pendingAttachments.push(attachment);
+    } catch (err) { alert(err.message); }
+  }
+  e.target.value = ''; renderAttachmentPreview();
+}
+
+function renderAttachmentPreview() {
+  const bar = $('attachmentPreviewBar'); bar.innerHTML = '';
+  if (state.pendingAttachments.length === 0) { bar.classList.add('hidden'); return; }
+  bar.classList.remove('hidden');
+  for (const att of state.pendingAttachments) {
+    const pill = document.createElement('div'); pill.className = 'att-pill';
+    pill.innerHTML = `<span>📎 ${escapeText(att.original_name)}</span>`;
+    const rm = document.createElement('button'); rm.type = 'button'; rm.className = 'conv-del'; rm.textContent = '✕';
+    rm.addEventListener('click', () => { state.pendingAttachments = state.pendingAttachments.filter((a) => a.id !== att.id); renderAttachmentPreview(); });
+    pill.appendChild(rm); bar.appendChild(pill);
+  }
+}
+
+async function refreshTasks() {
+  const data = await apiFetch('/api/tasks');
+  state.tasks = data.tasks; state.pendingTaskApprovals = data.pendingApprovals;
+  renderTasksDashboard(); updateTaskBadges();
+}
+
+function updateTaskBadges() {
+  const count = state.tasks.filter((x) => ['pending', 'running', 'awaiting_approval'].includes(x.status)).length;
+  for (const b of [$('taskBadgeDesktop'), $('taskBadgeMobile')]) { b.textContent = String(count); b.classList.toggle('hidden', count === 0); }
+}
+
+function renderTasksDashboard() {
+  const lang = state.settings.language;
+  const counts = {
+    pending: state.tasks.filter((x) => x.status === 'pending').length,
+    running: state.tasks.filter((x) => x.status === 'running' || x.status === 'awaiting_approval').length,
+    completed: state.tasks.filter((x) => x.status === 'completed').length,
+    failed: state.tasks.filter((x) => x.status === 'failed').length
+  };
+  $('taskStatsGrid').innerHTML = `
+    <div class="stat-card"><div class="stat-value">${counts.pending}</div><div class="stat-label">${t(lang, 'statPending')}</div></div>
+    <div class="stat-card"><div class="stat-value">${counts.running}</div><div class="stat-label">${t(lang, 'statRunning')}</div></div>
+    <div class="stat-card"><div class="stat-value">${counts.completed}</div><div class="stat-label">${t(lang, 'statCompleted')}</div></div>
+    <div class="stat-card"><div class="stat-value">${counts.failed}</div><div class="stat-label">${t(lang, 'statFailed')}</div></div>
+  `;
+  const appSection = $('pendingApprovalsSection'), appList = $('pendingApprovalsList');
+  appList.innerHTML = '';
+  if (state.pendingTaskApprovals.length > 0) {
+    appSection.classList.remove('hidden');
+    for (const app of state.pendingTaskApprovals) appList.appendChild(createApprovalCard(app, false));
+  } else appSection.classList.add('hidden');
+
+  const list = $('tasksList'); list.innerHTML = '';
+  if (state.tasks.length === 0) { list.innerHTML = `<div class="card muted">${escapeText(t(lang, 'noTasks'))}</div>`; return; }
+  for (const task of state.tasks) {
+    const card = document.createElement('div'); card.className = 'card';
+    card.innerHTML = `<div class="card-top"><div><strong>${escapeText(task.title)}</strong><div class="muted">${escapeText(task.goal)}</div></div><span class="badge badge-${escapeText(task.status)}">${escapeText(task.status)}</span></div>`;
+    if (task.steps?.length) {
+      const stepsDiv = document.createElement('div'); stepsDiv.className = 'step-list';
+      for (const s of task.steps) {
+        const item = document.createElement('div'); item.className = 'step-item';
+        item.innerHTML = `<span>${s.step_index + 1}. ${escapeText(s.title)}</span><span class="badge badge-${escapeText(s.status)}">${escapeText(s.status)}</span>`;
+        stepsDiv.appendChild(item);
+      }
+      card.appendChild(stepsDiv);
+    }
+    const delBtn = document.createElement('button'); delBtn.className = 'btn-ghost small-btn'; delBtn.style.marginTop = '10px';
+    delBtn.textContent = t(lang, 'delete');
+    delBtn.addEventListener('click', async () => { await apiFetch(`/api/tasks/${task.id}`, { method: 'DELETE' }); await refreshTasks(); });
+    card.appendChild(delBtn); list.appendChild(card);
+  }
+}
+
+function renderMemories() {
+  const list = $('memoriesList'), lang = state.settings.language; list.innerHTML = '';
+  if (state.memories.length === 0) { list.innerHTML = `<div class="card muted">${escapeText(t(lang, 'noMemories'))}</div>`; return; }
+  for (const mem of state.memories) {
+    const card = document.createElement('div'); card.className = 'card';
+    card.innerHTML = `<div class="card-top"><span class="badge badge-awaiting_approval">${escapeText(mem.category)}</span><span class="muted">${new Date(mem.created_at).toLocaleDateString(lang === 'fa' ? 'fa-IR' : 'en-US')}</span></div><p>${escapeText(mem.content)}</p>`;
+    const delBtn = document.createElement('button'); delBtn.className = 'btn-danger small-btn'; delBtn.style.marginTop = '10px';
+    delBtn.textContent = t(lang, 'delete');
+    delBtn.addEventListener('click', async () => { await apiFetch(`/api/memories/${mem.id}`, { method: 'DELETE' }); state.memories = state.memories.filter((m) => m.id !== mem.id); renderMemories(); });
+    card.appendChild(delBtn); list.appendChild(card);
+  }
+}
+
+function populateSettingsForm() {
+  $('setServerUrl').value = localStorage.getItem('riwo_api_base') || '';
+  $('setLanguage').value = state.settings.language;
+  $('setAssistantName').value = state.settings.assistant_name;
+  $('setPersonality').value = state.settings.personality;
+  $('setThinking').value = state.settings.thinking_level || 'MEDIUM';
+  $('setCustomInstructions').value = state.settings.custom_instructions || '';
+  $('setAutoMemory').checked = Boolean(state.settings.auto_memory);
+}
+
+function switchView(viewName) {
+  state.activeView = viewName;
+  document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
+  $(`view-${viewName}`).classList.add('active');
+  document.querySelectorAll('[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === viewName));
+  if (viewName === 'tasks' && state.serverOnline) refreshTasks();
+}
+
+function toggleLanguageQuick() {
+  const nextLang = state.settings.language === 'fa' ? 'en' : 'fa';
+  state.settings.language = nextLang; applyLanguage(nextLang); renderTasksDashboard(); renderMemories(); populateSettingsForm();
+  if (state.user) apiFetch('/api/settings', { method: 'PUT', body: JSON.stringify({ language: nextLang }) }).catch(() => {});
+}
+
+function openMobileSidebar() { $('sidebar').classList.add('open'); $('sidebarBackdrop').classList.remove('hidden'); }
+function closeMobileSidebar() { $('sidebar').classList.remove('open'); $('sidebarBackdrop').classList.add('hidden'); }
+
+function bindEvents() {
+  document.querySelectorAll('[data-view]').forEach((btn) => btn.addEventListener('click', () => switchView(btn.dataset.view)));
+  $('openSidebarBtn').addEventListener('click', openMobileSidebar);
+  $('closeSideba
+
+cat <<'RIWO_EOF' > tests/safeMath.test.js
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { evaluateMathExpression } from '../src/services/safeMath.js';
+
+test('evaluates arithmetic with precedence and sqrt', () => {
+  assert.equal(evaluateMathExpression('2 + 3 * 4'), 14);
+  assert.equal(evaluateMathExpression('(148500 * 0.18) + sqrt(625)'), 26755);
+});
+test('rejects division by zero and code injection', () => {
+  assert.throws(() => evaluateMathExpression('10 / 0'), /Division by zero/);
+  assert.throws(() => evaluateMathExpression('process.exit(1)'), /Unsupported|Unknown/);
+});

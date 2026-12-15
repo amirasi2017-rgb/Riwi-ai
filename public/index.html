@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#070709" />
+  <title>RIWO AI — دستیار هوشمند خودکار</title>
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600;700&family=Vazirmatn:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div id="authOverlay" class="auth-overlay hidden">
+    <div class="auth-card">
+      <div class="brand-emblem">R</div>
+      <h1 class="brand-wordmark">RIWO AI</h1>
+      <p id="authSubtitle" class="auth-subtitle"></p>
+      <form id="pinForm" class="auth-form hidden">
+        <input id="pinInput" type="password" autocomplete="current-password" placeholder="PIN" required />
+        <button type="submit" class="btn-gold" id="pinSubmitBtn"></button>
+      </form>
+      <form id="loginForm" class="auth-form hidden">
+        <input id="loginEmail" type="email" placeholder="Email" required />
+        <input id="loginPassword" type="password" placeholder="Password" required />
+        <button type="submit" class="btn-gold" id="loginSubmitBtn"></button>
+        <button type="button" class="btn-ghost" id="toggleRegisterBtn"></button>
+      </form>
+      <form id="registerForm" class="auth-form hidden">
+        <input id="regName" type="text" placeholder="Name" required />
+        <input id="regEmail" type="email" placeholder="Email" required />
+        <input id="regPassword" type="password" minlength="6" placeholder="Password (6+)" required />
+        <button type="submit" class="btn-gold" id="regSubmitBtn"></button>
+        <button type="button" class="btn-ghost" id="toggleLoginBtn"></button>
+      </form>
+      <p id="authError" class="auth-error"></p>
+    </div>
+  </div>
+
+  <div class="app-shell">
+    <div id="sidebarBackdrop" class="sidebar-backdrop hidden"></div>
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-header">
+        <div class="brand-lockup">
+          <span class="brand-emblem sm">R</span>
+          <div>
+            <div class="brand-wordmark sm">RIWO AI</div>
+            <div class="brand-tag" data-i18n="brandTag"></div>
+          </div>
+        </div>
+        <button id="closeSidebarBtn" class="icon-btn mobile-only" aria-label="Close">✕</button>
+      </div>
+      <button id="newChatBtn" class="btn-gold full-width"><span>＋</span><span data-i18n="newChat"></span></button>
+      <div class="sidebar-section-label" data-i18n="history"></div>
+      <div id="conversationList" class="conversation-list"></div>
+      <div class="sidebar-footer">
+        <button id="langToggleSidebar" class="btn-ghost small-btn">FA / EN</button>
+        <button id="logoutBtn" class="btn-ghost small-btn hidden" data-i18n="logout"></button>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-start">
+          <button id="openSidebarBtn" class="icon-btn mobile-only" aria-label="Menu">☰</button>
+          <div class="topbar-title-wrap">
+            <span id="activeViewTitle" class="topbar-title">RIWO AI</span>
+            <span id="apiStatusPill" class="status-pill"></span>
+          </div>
+        </div>
+        <nav class="desktop-nav">
+          <button class="nav-tab active" data-view="chat" data-i18n="navChat"></button>
+          <button class="nav-tab" data-view="tasks"><span data-i18n="navTasks"></span><span id="taskBadgeDesktop" class="nav-badge hidden">0</span></button>
+          <button class="nav-tab" data-view="memories" data-i18n="navMemories"></button>
+          <button class="nav-tab" data-view="settings" data-i18n="navSettings"></button>
+        </nav>
+        <div class="topbar-end"><button id="langToggleTop" class="lang-chip">FA</button></div>
+      </header>
+
+      <div id="geminiWarningBanner" class="warning-banner hidden"></div>
+
+      <main id="view-chat" class="view active chat-view">
+        <div id="chatMessages" class="chat-messages"></div>
+        <div id="agentLiveBar" class="agent-live-bar hidden"><div class="agent-live-spinner"></div><span id="agentLiveText"></span></div>
+        <div id="attachmentPreviewBar" class="attachment-preview-bar hidden"></div>
+        <form id="chatForm" class="composer-wrap">
+          <div class="composer-box">
+            <label for="fileInput" class="icon-btn attach-btn">📎</label>
+            <input id="fileInput" type="file" class="hidden" multiple accept=".png,.jpg,.jpeg,.webp,.gif,.pdf,.txt,.md,.csv,.json" />
+            <textarea id="chatInput" rows="1" autocomplete="off"></textarea>
+            <button id="sendBtn" type="submit" class="send-btn">➤</button>
+          </div>
+        </form>
+      </main>
+
+      <main id="view-tasks" class="view panel-view">
+        <div class="panel-header">
+          <div><h2 data-i18n="tasksTitle"></h2><p class="muted" data-i18n="tasksSubtitle"></p></div>
+          <button id="refreshTasksBtn" class="btn-ghost" data-i18n="refresh"></button>
+        </div>
+        <div id="taskStatsGrid" class="stats-grid"></div>
+        <section id="pendingApprovalsSection" class="hidden">
+          <h3 class="section-heading gold" data-i18n="pendingApprovals"></h3>
+          <div id="pendingApprovalsList" class="cards-stack"></div>
+        </section>
+        <section><h3 class="section-heading" data-i18n="allTasks"></h3><div id="tasksList" class="cards-stack"></div></section>
+      </main>
+
+      <main id="view-memories" class="view panel-view">
+        <div class="panel-header"><div><h2 data-i18n="memoriesTitle"></h2><p class="muted" data-i18n="memoriesSubtitle"></p></div></div>
+        <form id="addMemoryForm" class="inline-form-card">
+          <input id="memoryContentInput" type="text" required />
+          <select id="memoryCategorySelect">
+            <option value="preference">preference</option><option value="profile">profile</option>
+            <option value="project">project</option><option value="goal">goal</option><option value="general">general</option>
+          </select>
+          <button type="submit" class="btn-gold" data-i18n="saveMemory"></button>
+        </form>
+        <div id="memoriesList" class="cards-stack"></div>
+      </main>
+
+      <main id="view-settings" class="view panel-view">
+        <div class="panel-header"><div><h2 data-i18n="settingsTitle"></h2><p class="muted" data-i18n="settingsSubtitle"></p></div></div>
+        <form id="settingsForm" class="settings-card">
+          <div class="field-group">
+            <label for="setServerUrl" data-i18n="settingServerUrl"></label>
+            <input id="setServerUrl" type="text" dir="ltr" placeholder="https://your-riwo-server.onrender.com" />
+          </div>
+          <div class="field-group">
+            <label for="setLanguage" data-i18n="settingLang"></label>
+            <select id="setLanguage"><option value="fa">فارسی (RTL)</option><option value="en">English (LTR)</option></select>
+          </div>
+          <div class="field-group"><label for="setAssistantName" data-i18n="settingName"></label><input id="setAssistantName" type="text" maxlength="60" /></div>
+          <div class="field-group">
+            <label for="setPersonality" data-i18n="settingPersonality"></label>
+            <select id="setPersonality">
+              <option value="strategic">Strategic / تحلیلی و استراتژیک</option>
+              <option value="concise">Concise / موجز و مستقیم</option>
+              <option value="friendly">Friendly / صمیمی و همراه</option>
+              <option value="technical">Technical / فنی و مهندسی</option>
+              <option value="executive">Executive / مدیریتی رسمی</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label for="setThinking" data-i18n="settingThinking"></label>
+            <select id="setThinking"><option value="LOW">LOW</option><option value="MEDIUM">MEDIUM</option><option value="HIGH">HIGH</option></select>
+          </div>
+          <div class="field-group"><label for="setCustomInstructions" data-i18n="settingInstructions"></label><textarea id="setCustomInstructions" rows="4"></textarea></div>
+          <div class="field-row"><input id="setAutoMemory" type="checkbox" /><label for="setAutoMemory" data-i18n="settingAutoMemory"></label></div>
+          <div class="settings-actions"><button type="submit" class="btn-gold" data-i18n="saveSettings"></button><span id="settingsSavedMsg" class="saved-msg"></span></div>
+        </form>
+      </main>
+
+      <nav class="mobile-bottom-nav">
+        <button class="bottom-tab active" data-view="chat"><span>💬</span><small data-i18n="navChat"></small></button>
+        <button class="bottom-tab" data-view="tasks"><span>⚡</span><small data-i18n="navTasks"></small><span id="taskBadgeMobile" class="nav-badge hidden">0</span></button>
+        <button class="bottom-tab" data-view="memories"><span>🧠</span><small data-i18n="navMemories"></small></button>
+        <button class="bottom-tab" data-view="settings"><span>⚙</span><small data-i18n="navSettings"></small></button>
+      </nav>
+    </div>
+  </div>
+
+  <script type="module" src="/js/app.js"></script>
+  <script>if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => {});</script>
+</body>
+</html>

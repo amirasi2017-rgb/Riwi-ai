@@ -1,0 +1,65 @@
+export const TRANSLATIONS = {
+  fa: {
+    brandTag: 'دستیار هوشمند خودکار', newChat: 'گفتگوی جدید', history: 'تاریخچه گفتگوها', logout: 'خروج',
+    navChat: 'گفتگو', navTasks: 'وظایف', navMemories: 'حافظه', navSettings: 'تنظیمات',
+    welcomeTitle: 'سلام، من RIWO AI هستم',
+    welcomeSubtitle: 'دستیار هوشمند خودکار شما برای تحقیق، تحلیل داده، برنامه‌ریزی و اجرای امن وظایف.',
+    chatPlaceholder: 'پیام خود را بنویسید یا هدف پیچیده‌ای تعریف کنید...',
+    prompts: [
+      'یک برنامه ۵ مرحله‌ای برای راه‌اندازی کسب‌وکار هوش مصنوعی بنویس و در داشبورد ثبت کن',
+      'آخرین اخبار مدل‌های رایگان Gemini گوگل را در وب جستجو کن و منابع را بده',
+      'مقدار (148500 * 0.18) + sqrt(625) را دقیق محاسبه کن',
+      'به خاطر بسپار که زبان پیش‌فرض من فارسی و لحن مورد علاقه‌ام تحلیلی و دقیق است'
+    ],
+    tasksTitle: 'داشبورد وظایف خودکار', tasksSubtitle: 'پایش لحظه‌ای کارهای در انتظار، در حال اجرا، منتظر تأیید و تکمیل‌شده',
+    refresh: 'بروزرسانی', pendingApprovals: 'نیازمند تأیید شما', allTasks: 'همه وظایف',
+    noTasks: 'هنوز وظیفه‌ای ثبت نشده است.',
+    memoriesTitle: 'حافظه دائمی RIWO', memoriesSubtitle: 'اطلاعاتی که همیشه به یاد دارم. کنترل کامل افزودن و حذف با شماست.',
+    memoryPlaceholder: 'مثلاً: نام شرکت من ریوو است و گزارش‌ها را خلاصه می‌خواهم...', saveMemory: 'ذخیره حافظه',
+    noMemories: 'حافظه‌ای ذخیره نشده است.',
+    settingsTitle: 'تنظیمات دستیار', settingsSubtitle: 'آدرس سرور (برای APK)، زبان، لحن و دستورالعمل‌های خود را تنظیم کنید.',
+    settingServerUrl: 'آدرس سرور بک‌اند (فقط برای APK — در مرورگر وب خالی بگذارید)',
+    settingLang: 'زبان پیش‌فرض', settingName: 'نام دستیار', settingPersonality: 'شخصیت و لحن',
+    settingThinking: 'عمق استدلال', settingInstructions: 'دستورالعمل‌های سفارشی',
+    settingAutoMemory: 'اجازه ذخیره خودکار نکات مهم در حافظه', saveSettings: 'ذخیره تنظیمات',
+    settingsSaved: 'تنظیمات ذخیره شد.', approve: 'تأیید و اجرا', reject: 'رد کردن', delete: 'حذف',
+    toolTrace: 'ابزارهای اجراشده', thinking: 'RIWO در حال تحلیل و برنامه‌ریزی است...',
+    geminiMissing: 'کلید GEMINI_API_KEY روی سرور تنظیم نشده است.',
+    serverOffline: 'به سرور بک‌اند وصل نیستم. اگه از APK استفاده می‌کنی، از تب «تنظیمات» آدرس سرور (Render یا Termux) رو بزن.',
+    pinPrompt: 'پین مالک را وارد کنید:', loginPrompt: 'ورود به حساب RIWO AI', unlock: 'ورود',
+    login: 'ورود', register: 'ساخت حساب', noAccount: 'ثبت‌نام', hasAccount: 'ورود',
+    statPending: 'در انتظار', statRunning: 'در حال اجرا', statCompleted: 'تکمیل‌شده', statFailed: 'ناموفق'
+  },
+  en: {
+    brandTag: 'Personal Autonomous AI', newChat: 'New Chat', history: 'Conversations', logout: 'Sign Out',
+    navChat: 'Chat', navTasks: 'Tasks', navMemories: 'Memory', navSettings: 'Settings',
+    welcomeTitle: 'Hello, I am RIWO AI',
+    welcomeSubtitle: 'Your autonomous assistant for research, data analysis, planning, and safe execution.',
+    chatPlaceholder: 'Ask anything or assign a multi-step goal...',
+    prompts: [
+      'Create a 5-step execution plan to launch an AI micro-SaaS and track it on my dashboard',
+      'Search the web for the latest free-tier Google Gemini API capabilities with source links',
+      'Calculate (148500 * 0.18) + sqrt(625) accurately',
+      'Remember that I prefer executive summaries with bulleted action items'
+    ],
+    tasksTitle: 'Autonomous Task Dashboard', tasksSubtitle: 'Track pending, running, approval-gated, completed, and failed tasks.',
+    refresh: 'Refresh', pendingApprovals: 'Requires Approval', allTasks: 'All Tasks',
+    noTasks: 'No tasks recorded yet.',
+    memoriesTitle: 'Persistent Memory', memoriesSubtitle: 'Facts RIWO AI remembers across sessions.',
+    memoryPlaceholder: 'e.g., I prefer concise weekly summaries...', saveMemory: 'Save Memory',
+    noMemories: 'No memories saved yet.',
+    settingsTitle: 'Settings & Personality', settingsSubtitle: 'Configure backend URL (for APK), language, personality, and instructions.',
+    settingServerUrl: 'Backend Server URL (for APK — leave empty on web)',
+    settingLang: 'Language & Direction', settingName: 'Assistant Name', settingPersonality: 'Personality',
+    settingThinking: 'Reasoning Depth', settingInstructions: 'Custom Instructions',
+    settingAutoMemory: 'Allow autonomous memory saving', saveSettings: 'Save Settings',
+    settingsSaved: 'Settings saved.', approve: 'Approve & Execute', reject: 'Reject', delete: 'Delete',
+    toolTrace: 'Executed Tools', thinking: 'RIWO is thinking and planning...',
+    geminiMissing: 'GEMINI_API_KEY is missing on the server.',
+    serverOffline: 'Cannot reach backend server. If using APK, set your Server URL in Settings.',
+    pinPrompt: 'Enter Owner PIN:', loginPrompt: 'Sign in to RIWO AI', unlock: 'Unlock',
+    login: 'Sign In', register: 'Register', noAccount: 'Need an account? Register', hasAccount: 'Sign In',
+    statPending: 'Pending', statRunning: 'Running', statCompleted: 'Completed', statFailed: 'Failed'
+  }
+};
+export function t(lang, key) { return TRANSLATIONS[lang]?.[key] ?? TRANSLATIONS.fa[key] ?? key; }
