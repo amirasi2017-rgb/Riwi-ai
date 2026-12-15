@@ -1,7 +1,7 @@
 export function getApiBase() {
   const saved = localStorage.getItem('riwo_api_base');
   if (saved) return saved.replace(/\/+$/, '');
-  if (location.hostname === 'localhost' && !location.port) return 'http://127.0.0.1:3000';
+  if (location.hostname === 'localhost' && !location.port) return 'https://riwo-ai.onrender.com';
   return '';
 }
 export function setApiBase(url) {
