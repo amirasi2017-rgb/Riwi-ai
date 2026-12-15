@@ -1,1 +1,1 @@
-# Riwi-ai
+# Riwo-ai
