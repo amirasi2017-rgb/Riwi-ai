@@ -1,7 +1,7 @@
 export const TRANSLATIONS = {
   fa: {
     brandTag: 'دستیار هوشمند خودکار', newChat: 'گفتگوی جدید', history: 'تاریخچه گفتگوها', logout: 'خروج',
-    navChat: 'گفتگو', navTasks: 'وظایف', navMemories: 'حافظه', navSettings: 'تنظیمات', navAdmin: 'کاربران',
+    navChat: 'گفتگو', navTasks: 'وظایف', navMemories: 'حافظه', navSettings: 'تنظیمات', navAdmin: 'کاربران', navAdmin: 'کاربران',
     welcomeTitle: 'سلام، من RIWO AI هستم',
     welcomeSubtitle: 'دستیار هوشمند خودکار شما برای تحقیق، تحلیل داده، برنامه‌ریزی و اجرای امن وظایف.',
     chatPlaceholder: 'پیام خود را بنویسید یا هدف پیچیده‌ای تعریف کنید...',
@@ -28,11 +28,11 @@ export const TRANSLATIONS = {
     serverOffline: 'به سرور بک‌اند وصل نیستم. اگه از APK استفاده می‌کنی، از تب «تنظیمات» آدرس سرور (Render یا Termux) رو بزن.',
     pinPrompt: 'پین مالک را وارد کنید:', loginPrompt: 'ورود به حساب RIWO AI', unlock: 'ورود',
     login: 'ورود', register: 'ساخت حساب', noAccount: 'ثبت‌نام', hasAccount: 'ورود', forgotBtn: 'فراموشی رمز عبور', sendCode: 'ارسال کد به ایمیل', resetBtn: 'ثبت رمز جدید', backToLogin: 'بازگشت به ورود', resetSent: 'اگر ایمیل ثبت شده باشد، کد ۶ رقمی ارسال شد.', resetDone: 'رمز عبور تغییر کرد! حالا وارد شوید.', adminUsersTitle: 'کاربران ثبت‌شده در دیتابیس ابری', adminTitle: 'مدیریت کاربران', adminSubtitle: 'مشاهده و مدیریت کل کاربران ثبت‌شده در حافظه ابری', adminSearch: 'جستجو با نام یا ایمیل...', statUsers: 'کل کاربران', statConvs: 'گفتگوها', statMsgs: 'پیام‌ها', statTasks: 'وظایف', makeAdmin: 'تبدیل به مدیر', makeUser: 'کاربر عادی', confirmDeleteUser: 'این کاربر و تمام اطلاعاتش برای همیشه حذف شود؟',
-    statPending: 'در انتظار', statRunning: 'در حال اجرا', statCompleted: 'تکمیل‌شده', statFailed: 'ناموفق'
+    statPending: 'در انتظار', statRunning: 'در حال اجرا', statCompleted: 'تکمیل‌شده', statFailed: 'ناموفق', regPassHint: 'رمز عبور باید حداقل ۸ کاراکتر شامل حرف بزرگ (A-Z)، حرف کوچک، عدد و نماد (مثل @#$!) باشد.', regMismatch: 'رمز عبور و تکرار آن یکسان نیستند.', regWeakPass: 'رمز عبور باید حداقل ۸ کاراکتر شامل حرف بزرگ، کوچک، عدد و نماد باشد.', adminTitle: 'مدیریت کاربران', adminSubtitle: 'تمام کاربران و تاریخچه‌های ثبت‌شده در سرور ابری', adminSearch: 'جستجو با نام یا ایمیل...', statUsers: 'کل کاربران', statConvs: 'گفتگوها', statMsgs: 'پیام‌ها', statTasks: 'وظایف', makeAdmin: 'تبدیل به مدیر', makeUser: 'کاربر عادی', confirmDeleteUser: 'این کاربر و تمام اطلاعاتش برای همیشه حذف شود؟', cloudOk: 'دیتابیس ابری متصل و دائمی ✅', cloudWarn: 'دیتابیس موقت (کلید ابری ست نشده) ⚠️'
   },
   en: {
     brandTag: 'Personal Autonomous AI', newChat: 'New Chat', history: 'Conversations', logout: 'Sign Out',
-    navChat: 'Chat', navTasks: 'Tasks', navMemories: 'Memory', navSettings: 'Settings', navAdmin: 'Users',
+    navChat: 'Chat', navTasks: 'Tasks', navMemories: 'Memory', navSettings: 'Settings', navAdmin: 'Users', navAdmin: 'Users',
     welcomeTitle: 'Hello, I am RIWO AI',
     welcomeSubtitle: 'Your autonomous assistant for research, data analysis, planning, and safe execution.',
     chatPlaceholder: 'Ask anything or assign a multi-step goal...',
@@ -59,7 +59,7 @@ export const TRANSLATIONS = {
     serverOffline: 'Cannot reach backend server. If using APK, set your Server URL in Settings.',
     pinPrompt: 'Enter Owner PIN:', loginPrompt: 'Sign in to RIWO AI', unlock: 'Unlock',
     login: 'Sign In', register: 'Register', noAccount: 'Need an account? Register', hasAccount: 'Sign In', forgotBtn: 'Forgot Password', sendCode: 'Send Reset Code', resetBtn: 'Reset Password', backToLogin: 'Back to Sign In', resetSent: 'If the email exists, a 6-digit code was sent.', resetDone: 'Password updated! Please sign in.', adminUsersTitle: 'Registered Cloud Users', adminTitle: 'User Management', adminSubtitle: 'Manage all registered users stored in cloud database', adminSearch: 'Search by name or email...', statUsers: 'Users', statConvs: 'Chats', statMsgs: 'Messages', statTasks: 'Tasks', makeAdmin: 'Make Admin', makeUser: 'Make User', confirmDeleteUser: 'Permanently delete this user and all their data?',
-    statPending: 'Pending', statRunning: 'Running', statCompleted: 'Completed', statFailed: 'Failed'
+    statPending: 'Pending', statRunning: 'Running', statCompleted: 'Completed', statFailed: 'Failed', regPassHint: 'Password needs 8+ chars with uppercase (A-Z), lowercase, number & symbol (@#$!).', regMismatch: 'Passwords do not match.', regWeakPass: 'Password must be 8+ chars with uppercase, lowercase, number & symbol.', adminTitle: 'User Management', adminSubtitle: 'All registered accounts & cloud history', adminSearch: 'Search by name or email...', statUsers: 'Users', statConvs: 'Chats', statMsgs: 'Messages', statTasks: 'Tasks', makeAdmin: 'Make Admin', makeUser: 'Make User', confirmDeleteUser: 'Delete this user and all their data permanently?', cloudOk: 'Cloud DB Connected ✅', cloudWarn: 'Temporary Local DB ⚠️'
   }
 };
 export function t(lang, key) { return TRANSLATIONS[lang]?.[key] ?? TRANSLATIONS.fa[key] ?? key; }

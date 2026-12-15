@@ -9,6 +9,10 @@ const state = {
   pendingAttachments: [], tasks: [], pendingTaskApprovals: [], memories: [], activeView: 'chat', isStreaming: false
 };
 const $ = (id) => document.getElementById(id);
+function isStrongPassword(pw) {
+  const s = String(pw || '');
+  return s.length >= 8 && /[A-Z]/.test(s) && /[a-z]/.test(s) && /[0-9]/.test(s) && /[^A-Za-z0-9]/.test(s);
+}
 
 async function bootstrap() {
   applyLanguage(state.settings.language);
@@ -43,7 +47,7 @@ function showAuthOverlay(session) {
   } else {
     $('authSubtitle').textContent = t(lang, 'loginPrompt'); $('loginSubmitBtn').textContent = t(lang, 'login');
     $('toggleRegisterBtn').textContent = t(lang, 'noAccount'); $('regSubmitBtn').textContent = t(lang, 'register');
-    $('toggleLoginBtn').textContent = t(lang, 'hasAccount'); $('toggleForgotBtn').textContent = t(lang, 'forgotBtn'); $('forgotSubmitBtn').textContent = t(lang, 'sendCode'); $('resetSubmitBtn').textContent = t(lang, 'resetBtn'); $('backToLoginBtn1').textContent = t(lang, 'backToLogin'); $('backToLoginBtn2').textContent = t(lang, 'backToLogin'); $('loginForm').classList.remove('hidden');
+    $('toggleLoginBtn').textContent = t(lang, 'hasAccount'); if ($('regPasswordHint')) $('regPasswordHint').textContent = t(lang, 'regPassHint'); $('toggleForgotBtn').textContent = t(lang, 'forgotBtn'); $('forgotSubmitBtn').textContent = t(lang, 'sendCode'); $('resetSubmitBtn').textContent = t(lang, 'resetBtn'); $('backToLoginBtn1').textContent = t(lang, 'backToLogin'); $('backToLoginBtn2').textContent = t(lang, 'backToLogin'); $('loginForm').classList.remove('hidden');
   }
 }
 
@@ -530,39 +534,19 @@ function bindEvents() {
     } catch (err) { $('authError').textContent = err.message; }
   });
   $('registerForm').addEventListener('submit', async (e) => {
-    e.preventDefault(); $('authError').textContent = '';
+    e.preventDefault(); $('authError').style.color = 'var(--danger)'; $('authError').textContent = '';
+    const name = $('regName').value.trim();
+    const email = $('regEmail').value.trim();
+    const password = $('regPassword').value;
+    const confirmPassword = $('regConfirmPassword').value;
+    if (password !== confirmPassword) { $('authError').textContent = t(state.settings.language, 'regMismatch'); return; }
+    if (!isStrongPassword(password)) { $('authError').textContent = t(state.settings.language, 'regWeakPass'); return; }
     try {
-      const { user, token } = await apiFetch('/api/auth/register', { method: 'POST', body: JSON.stringify({ name: $('regName').value, email: $('regEmail').value, password: $('regPassword').value }) });
+      const { user, token } = await apiFetch('/api/auth/register', {
+        method: 'POST', body: JSON.stringify({ name, email, password, confirmPassword })
+      });
       saveAuthToken(token); state.user = user; await initializeWorkspace();
     } catch (err) { $('authError').textContent = err.message; }
-  });
-  $('toggleForgotBtn').addEventListener('click', () => { $('loginForm').classList.add('hidden'); $('forgotForm').classList.remove('hidden'); $('authError').textContent = ''; });
-  $('backToLoginBtn1').addEventListener('click', () => { $('forgotForm').classList.add('hidden'); $('loginForm').classList.remove('hidden'); $('authError').textContent = ''; });
-  $('backToLoginBtn2').addEventListener('click', () => { $('resetForm').classList.add('hidden'); $('loginForm').classList.remove('hidden'); $('authError').textContent = ''; });
-  $('forgotForm').addEventListener('submit', async (e) => {
-    e.preventDefault(); $('authError').textContent = '';
-    try {
-      const email = $('forgotEmail').value.trim();
-      await apiFetch('/api/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) });
-      $('resetEmail').value = email;
-      $('forgotForm').classList.add('hidden'); $('resetForm').classList.remove('hidden');
-      $('authError').style.color = 'var(--success)';
-      $('authError').textContent = t(state.settings.language, 'resetSent');
-    } catch (err) { $('authError').style.color = 'var(--danger)'; $('authError').textContent = err.message; }
-  });
-  $('resetForm').addEventListener('submit', async (e) => {
-    e.preventDefault(); $('authError').textContent = '';
-    try {
-      await apiFetch('/api/auth/reset-password', { method: 'POST', body: JSON.stringify({ email: $('resetEmail').value.trim(), code: $('resetCode').value.trim(), newPassword: $('resetNewPassword').value }) });
-      $('resetForm').classList.add('hidden'); $('loginForm').classList.remove('hidden');
-      $('authError').style.color = 'var(--success)';
-      $('authError').textContent = t(state.settings.language, 'resetDone');
-    } catch (err) { $('authError').style.color = 'var(--danger)'; $('authError').textContent = err.message; }
-  });
-  $('lightboxCloseBtn')?.addEventListener('click', closeLightbox);
-  $('lightboxBody')?.addEventListener('click', (e) => { if (e.target === $('lightboxBody')) closeLightbox(); });
-  $('lightboxDownloadBtn')?.addEventListener('click', () => {
-    if (activeLightboxImg) downloadImageData(activeLightboxImg, $('lightboxDownloadBtn'));
   });
   $('logoutBtn').addEventListener('click', async () => {
     await apiFetch('/api/auth/logout', { method: 'POST' }); clearAuthToken(); window.location.reload();

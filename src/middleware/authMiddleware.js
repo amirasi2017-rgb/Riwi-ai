@@ -12,7 +12,14 @@ export function attachAuth(repos) {
 
       if (claims?.userId) {
         const user = await repos.users.findById(claims.userId);
-        if (user) { req.user = user; return next(); }
+        if (user) {
+          if (env.adminEmail && user.email.toLowerCase() === env.adminEmail && user.role !== 'owner') {
+            await repos.users.updateRole(user.id, 'owner');
+            user.role = 'owner';
+          }
+          req.user = user;
+          return next();
+        }
       }
       if (env.authMode === 'owner' && !env.ownerPin) {
         req.user = await repos.users.getOwner();
