@@ -57,7 +57,7 @@ export function createRepositories(db) {
           personality: ['strategic', 'concise', 'friendly', 'technical', 'executive'].includes(patch.personality) ? patch.personality : current.personality,
           custom_instructions: typeof patch.custom_instructions === 'string' ? patch.custom_instructions.slice(0, 2000) : current.custom_instructions,
           auto_memory: typeof patch.auto_memory === 'boolean' ? (patch.auto_memory ? 1 : 0) : (current.auto_memory ? 1 : 0),
-          thinking_level: ['LOW', 'MEDIUM', 'HIGH'].includes(patch.thinking_level) ? patch.thinking_level : current.thinking_level,
+          thinking_level: ['LOW', 'MEDIUM', 'HIGH', 'XHIGH'].includes(patch.thinking_level) ? patch.thinking_level : current.thinking_level,
           updated_at: nowIso()
         };
         await run(`UPDATE user_settings SET language = ?, assistant_name = ?, personality = ?, custom_instructions = ?, auto_memory = ?, thinking_level = ?, updated_at = ? WHERE user_id = ?`,
