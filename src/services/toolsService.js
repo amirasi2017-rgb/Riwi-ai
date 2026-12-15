@@ -5,10 +5,23 @@ import { env } from '../config/env.js';
 import { evaluateMathExpression } from './safeMath.js';
 import { analyzeDataset } from './dataAnalyzer.js';
 import { runGroundedWebSearch } from './geminiService.js';
+import { generateImage } from './imageService.js';
 
 export const APPROVAL_REQUIRED_TOOLS = new Set(['request_sensitive_action', 'delete_memory']);
 
 export const TOOL_DECLARATIONS = [
+  {
+    name: 'generate_image',
+    description: 'Generate an AI image from a detailed English prompt using FLUX.1 Schnell. Translate non-English image requests into a vivid English prompt.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        prompt: { type: Type.STRING, description: 'Detailed English image prompt' },
+        steps: { type: Type.INTEGER, description: 'Optional 1 to 8 steps (default 4)' }
+      },
+      required: ['prompt']
+    }
+  },
   {
     name: 'create_execution_plan',
     description: 'Create a visible multi-step execution plan in the RIWO Task Dashboard before working on a complex goal.',
@@ -146,6 +159,8 @@ export async function executeSafeTool({ name, args, repos, userId, conversationI
     }
     case 'web_search':
       return searchRunner(args.query);
+    case 'generate_image':
+      return generateImage({ prompt: args.prompt, steps: args.steps });
     case 'calculate':
       try { return { ok: true, expression: args.expression, result: evaluateMathExpression(args.expression) }; }
       catch (err) { return { ok: false, expression: args.expression, error: err.message }; }

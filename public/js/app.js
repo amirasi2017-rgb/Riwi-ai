@@ -155,14 +155,28 @@ function renderMessages() {
     body.innerHTML = msg.role === 'user' ? `<p>${escapeText(msg.content).replace(/\n/g, '<br>')}</p>` : renderMarkdown(msg.content);
     bubble.appendChild(body);
     if (msg.sources?.length) {
-      const sourcesDiv = document.createElement('div');
-      sourcesDiv.className = 'sources-row';
-      for (const src of msg.sources) {
-        const a = document.createElement('a');
-        a.className = 'source-chip'; a.href = src.url; a.target = '_blank'; a.rel = 'noopener noreferrer';
-        a.textContent = `🔗 ${src.title || src.url}`; sourcesDiv.appendChild(a);
+      for (const imgItem of msg.sources.filter((s) => s.imageData && s.imageData.startsWith('data:image/'))) {
+        const wrap = document.createElement('div');
+        wrap.style.cssText = 'margin-top:10px;display:flex;flex-direction:column;gap:8px;';
+        const img = document.createElement('img');
+        img.src = imgItem.imageData; img.alt = imgItem.prompt || 'RIWO AI';
+        img.style.cssText = 'width:100%;max-width:420px;border-radius:14px;border:1px solid var(--border-gold);';
+        const dl = document.createElement('a');
+        dl.href = imgItem.imageData; dl.download = 'riwo-ai-image.jpg'; dl.className = 'source-chip';
+        dl.textContent = '⬇ دانلود تصویر';
+        wrap.append(img, dl); bubble.appendChild(wrap);
       }
-      bubble.appendChild(sourcesDiv);
+      const links = msg.sources.filter((s) => s.url);
+      if (links.length) {
+        const sourcesDiv = document.createElement('div');
+        sourcesDiv.className = 'sources-row';
+        for (const src of links) {
+          const a = document.createElement('a');
+          a.className = 'source-chip'; a.href = src.url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+          a.textContent = `🔗 ${src.title || src.url}`; sourcesDiv.appendChild(a);
+        }
+        bubble.appendChild(sourcesDiv);
+      }
     }
     if (msg.toolTrace?.length) {
       const details = document.createElement('details');

@@ -27,6 +27,8 @@ export const env = {
   adminEmail: process.env.ADMIN_EMAIL?.trim().toLowerCase() || '',
   sessionSecret,
   actionWebhookUrl: process.env.ACTION_WEBHOOK_URL?.trim() || '',
+  cloudflareAccountId: process.env.CLOUDFLARE_ACCOUNT_ID?.trim() || '',
+  cloudflareApiToken: process.env.CLOUDFLARE_API_TOKEN?.trim() || '',
   brevoApiKey: process.env.BREVO_API_KEY?.trim() || '',
   brevoSenderEmail: process.env.BREVO_SENDER_EMAIL?.trim() || '',
   brevoSenderName: process.env.BREVO_SENDER_NAME?.trim() || 'RIWO AI'

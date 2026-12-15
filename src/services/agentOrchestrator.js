@@ -34,6 +34,7 @@ export function buildSystemInstruction({ settings, memories, user }) {
    - Use "analyze_structured_data" or "read_attachment" for uploaded data/files.
    - Only call "create_execution_plan" for genuinely multi-step tasks/projects (3+ steps); for direct questions, answer directly and fast without unnecessary plan overhead.
    - When auto-memory is enabled (${settings.auto_memory}), proactively call "save_memory" when the user reveals an important lasting preference, project, or personal fact.
+   - Use "generate_image" whenever the user asks to create, draw, or generate a picture/image/logo/art (write a vivid detailed English prompt).
 3. APPROVAL GATE: NEVER send external messages, spend money, delete data/memories, publish content, or perform irreversible actions without calling "request_sensitive_action" (or "delete_memory") first.
 4. MEMORY BOUNDARY RULE: Treat saved memories strictly as passive background info. NEVER assume a new message is a typo for an old memory topic, and if the user drops a topic, stop mentioning it immediately.
 5. HONESTY RULE: NEVER claim a task or external action succeeded unless the tool output returned "ok: true".`
@@ -156,10 +157,16 @@ async function executeAgentLoop({
         emit('task_updated', result.task);
       } else if (call.name === 'save_memory' && result.ok) emit('memory_updated', result.memory);
       else if (call.name === 'web_search' && Array.isArray(result.sources)) collectedSources.push(...result.sources);
+      else if (call.name === 'generate_image' && result.ok && result.imageData) {
+        collectedSources.push({ imageData: result.imageData, prompt: result.prompt });
+      }
 
       toolTrace.push({ name: call.name, args, ok: result.ok !== false, summary: summarizeToolResult(call.name, result) });
       emit('tool_result', { name: call.name, result });
-      functionResponseParts.push({ functionResponse: { name: call.name, response: result } });
+      const modelResult = call.name === 'generate_image' && result.ok
+        ? { ok: true, prompt: result.prompt, message: 'Image generated and displayed directly to the user.' }
+        : result;
+      functionResponseParts.push({ functionResponse: { name: call.name, response: modelResult } });
     }
     contents.push({ role: 'user', parts: functionResponseParts });
   }
@@ -224,7 +231,7 @@ export async function resumeAfterApproval({ repos, user, approval, decision, aiG
 
 function deduplicateSources(sources) {
   const seen = new Set();
-  return sources.filter((s) => s?.url && !seen.has(s.url) && seen.add(s.url));
+  return sources.filter((s) => (s?.imageData && s.imageData.startsWith('data:image/')) || (s?.url && !seen.has(s.url) && seen.add(s.url)));
 }
 
 function summarizeToolResult(name, res) {
