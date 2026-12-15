@@ -14,7 +14,6 @@ async function bootstrap() {
   applyLanguage(state.settings.language);
   bindEvents();
   $('setServerUrl').value = localStorage.getItem('riwo_api_base') || '';
-
   try {
     const session = await apiFetch('/api/auth/session');
     state.authMode = session.authMode;
@@ -53,14 +52,8 @@ async function initializeWorkspace() {
   ]);
   state.settings = settings; state.conversations = convData.conversations;
   state.tasks = tasksData.tasks; state.pendingTaskApprovals = tasksData.pendingApprovals; state.memories = memData.memories;
-
-  applyLanguage(settings.language);
-  populateSettingsForm();
-  renderWarningBanner();
-  renderConversations();
-  renderTasksDashboard();
-  renderMemories();
-  updateTaskBadges();
+  applyLanguage(settings.language); populateSettingsForm(); renderWarningBanner();
+  renderConversations(); renderTasksDashboard(); renderMemories(); updateTaskBadges();
   if (state.conversations.length > 0) await loadConversation(state.conversations[0].id);
   else renderMessages();
 }
@@ -158,7 +151,6 @@ function renderMessages() {
     body.className = 'md-body';
     body.innerHTML = msg.role === 'user' ? `<p>${escapeText(msg.content).replace(/\n/g, '<br>')}</p>` : renderMarkdown(msg.content);
     bubble.appendChild(body);
-
     if (msg.sources?.length) {
       const sourcesDiv = document.createElement('div');
       sourcesDiv.className = 'sources-row';
@@ -193,20 +185,11 @@ function createApprovalCard(approval, inline = false) {
   const lang = state.settings.language;
   const card = document.createElement('div');
   card.className = `card approval-card ${inline ? 'msg-row' : ''}`;
-  card.innerHTML = `
-    <div class="card-top">
-      <div><strong>⚠ ${escapeText(approval.title)}</strong><div class="muted">${escapeText(approval.action_type)}</div></div>
-      <span class="badge badge-awaiting_approval">${escapeText(approval.status)}</span>
-    </div>
-    <p>${escapeText(approval.description)}</p>
-  `;
+  card.innerHTML = `<div class="card-top"><div><strong>⚠ ${escapeText(approval.title)}</strong><div class="muted">${escapeText(approval.action_type)}</div></div><span class="badge badge-awaiting_approval">${escapeText(approval.status)}</span></div><p>${escapeText(approval.description)}</p>`;
   if (approval.status === 'pending') {
-    const actions = document.createElement('div');
-    actions.className = 'approval-actions';
-    const approveBtn = document.createElement('button');
-    approveBtn.className = 'btn-gold'; approveBtn.textContent = t(lang, 'approve');
-    const rejectBtn = document.createElement('button');
-    rejectBtn.className = 'btn-danger'; rejectBtn.textContent = t(lang, 'reject');
+    const actions = document.createElement('div'); actions.className = 'approval-actions';
+    const approveBtn = document.createElement('button'); approveBtn.className = 'btn-gold'; approveBtn.textContent = t(lang, 'approve');
+    const rejectBtn = document.createElement('button'); rejectBtn.className = 'btn-danger'; rejectBtn.textContent = t(lang, 'reject');
     approveBtn.addEventListener('click', () => handleApprovalDecision(approval.id, 'approve', approveBtn, rejectBtn));
     rejectBtn.addEventListener('click', () => handleApprovalDecision(approval.id, 'reject', approveBtn, rejectBtn));
     actions.append(approveBtn, rejectBtn); card.appendChild(actions);
@@ -234,7 +217,6 @@ async function handleSendMessage(e) {
   state.pendingAttachments = []; renderAttachmentPreview();
   const liveBar = $('agentLiveBar'), liveText = $('agentLiveText');
   liveText.textContent = t(state.settings.language, 'thinking'); liveBar.classList.remove('hidden');
-
   try {
     await streamChat({
       conversationId: state.activeConversationId, message: text, attachmentIds,
@@ -381,18 +363,78 @@ function closeMobileSidebar() { $('sidebar').classList.remove('open'); $('sideba
 function bindEvents() {
   document.querySelectorAll('[data-view]').forEach((btn) => btn.addEventListener('click', () => switchView(btn.dataset.view)));
   $('openSidebarBtn').addEventListener('click', openMobileSidebar);
-  $('closeSideba
+  $('closeSidebarBtn').addEventListener('click', closeMobileSidebar);
+  $('sidebarBackdrop').addEventListener('click', closeMobileSidebar);
+  $('langToggleTop').addEventListener('click', toggleLanguageQuick);
+  $('langToggleSidebar').addEventListener('click', toggleLanguageQuick);
 
-cat <<'RIWO_EOF' > tests/safeMath.test.js
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import { evaluateMathExpression } from '../src/services/safeMath.js';
+  $('newChatBtn').addEventListener('click', async () => {
+    try {
+      const { conversation } = await apiFetch('/api/conversations', { method: 'POST', body: JSON.stringify({}) });
+      state.conversations.unshift(conversation); await loadConversation(conversation.id); switchView('chat'); closeMobileSidebar();
+    } catch (err) { alert(err.message); }
+  });
+  $('chatForm').addEventListener('submit', handleSendMessage);
+  $('chatInput').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('chatForm').requestSubmit(); } });
+  $('chatInput').addEventListener('input', (e) => { e.target.style.height = 'auto'; e.target.style.height = `${Math.min(e.target.scrollHeight, 150)}px`; });
+  $('fileInput').addEventListener('change', handleFileSelect);
+  $('refreshTasksBtn').addEventListener('click', refreshTasks);
 
-test('evaluates arithmetic with precedence and sqrt', () => {
-  assert.equal(evaluateMathExpression('2 + 3 * 4'), 14);
-  assert.equal(evaluateMathExpression('(148500 * 0.18) + sqrt(625)'), 26755);
-});
-test('rejects division by zero and code injection', () => {
-  assert.throws(() => evaluateMathExpression('10 / 0'), /Division by zero/);
-  assert.throws(() => evaluateMathExpression('process.exit(1)'), /Unsupported|Unknown/);
-});
+  $('addMemoryForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const content = $('memoryContentInput').value.trim();
+    if (!content) return;
+    const { memory } = await apiFetch('/api/memories', { method: 'POST', body: JSON.stringify({ content, category: $('memoryCategorySelect').value }) });
+    state.memories.unshift(memory); $('memoryContentInput').value = ''; renderMemories();
+  });
+
+  $('settingsForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const prevBase = getApiBase();
+    const newServerUrl = $('setServerUrl').value.trim().replace(/[/?#\s]+$/, '');
+    setApiBase(newServerUrl);
+    if (newServerUrl && newServerUrl !== prevBase) { window.location.reload(); return; }
+    if (!state.user) { window.location.reload(); return; }
+    const { settings } = await apiFetch('/api/settings', {
+      method: 'PUT',
+      body: JSON.stringify({
+        language: $('setLanguage').value, assistant_name: $('setAssistantName').value,
+        personality: $('setPersonality').value, thinking_level: $('setThinking').value,
+        custom_instructions: $('setCustomInstructions').value, auto_memory: $('setAutoMemory').checked
+      })
+    });
+    state.settings = settings; applyLanguage(settings.language); renderTasksDashboard(); renderMemories();
+    $('settingsSavedMsg').textContent = t(settings.language, 'settingsSaved');
+    setTimeout(() => { $('settingsSavedMsg').textContent = ''; }, 3000);
+  });
+
+  $('pinForm').addEventListener('submit', async (e) => {
+    e.preventDefault(); $('authError').textContent = '';
+    try {
+      const { user, token } = await apiFetch('/api/auth/owner-unlock', { method: 'POST', body: JSON.stringify({ pin: $('pinInput').value }) });
+      saveAuthToken(token); state.user = user; await initializeWorkspace();
+    } catch (err) { $('authError').textContent = err.message; }
+  });
+  $('toggleRegisterBtn').addEventListener('click', () => { $('loginForm').classList.add('hidden'); $('registerForm').classList.remove('hidden'); });
+  $('toggleLoginBtn').addEventListener('click', () => { $('registerForm').classList.add('hidden'); $('loginForm').classList.remove('hidden'); });
+  $('loginForm').addEventListener('submit', async (e) => {
+    e.preventDefault(); $('authError').textContent = '';
+    try {
+      const { user, token } = await apiFetch('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: $('loginEmail').value, password: $('loginPassword').value }) });
+      saveAuthToken(token); state.user = user; await initializeWorkspace();
+    } catch (err) { $('authError').textContent = err.message; }
+  });
+  $('registerForm').addEventListener('submit', async (e) => {
+    e.preventDefault(); $('authError').textContent = '';
+    try {
+      const { user, token } = await apiFetch('/api/auth/register', { method: 'POST', body: JSON.stringify({ name: $('regName').value, email: $('regEmail').value, password: $('regPassword').value }) });
+      saveAuthToken(token); state.user = user; await initializeWorkspace();
+    } catch (err) { $('authError').textContent = err.message; }
+  });
+  $('logoutBtn').addEventListener('click', async () => {
+    await apiFetch('/api/auth/logout', { method: 'POST' }); clearAuthToken(); window.location.reload();
+  });
+}
+
+function escapeText(str) { return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+bootstrap();
