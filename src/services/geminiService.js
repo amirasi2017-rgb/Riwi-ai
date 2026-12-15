@@ -47,7 +47,10 @@ export async function generateWithTools({ model, contents, systemInstruction, fu
       const firstChunkTimer = setTimeout(() => ac.abort(new Error('Model timeout')), 9000);
 
       try {
-        const config = { systemInstruction, tools: [{ functionDeclarations }], abortSignal: ac.signal };
+        const config = { systemInstruction, abortSignal: ac.signal };
+        if (Array.isArray(functionDeclarations) && functionDeclarations.length > 0) {
+          config.tools = [{ functionDeclarations }];
+        }
         if (candidateModel.includes('gemini-4') && ['LOW', 'MEDIUM', 'HIGH', 'XHIGH'].includes(thinkingLevel)) {
           config.thinkingConfig = { thinkingLevel };
         }

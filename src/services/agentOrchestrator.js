@@ -40,6 +40,21 @@ export function buildSystemInstruction({ settings, memories, user }) {
   ].filter(Boolean).join('\n\n');
 }
 
+function selectToolsForTurn(userText, history) {
+  const text = String(userText || '').trim();
+  if (/^(سلام|درود|خوبی|چطوری|مرسی|ممنون|تشکر|باشه|اوکی|آره|نه|hi|hello|hey|thanks|ok|bye)[!؟.\s]*$/i.test(text)) {
+    return [];
+  }
+  const isComplaint = /(دانلود نمیشه|دانلود نمی‌شه|کار نمیکنه|کار نمی‌کنه|خطا|ارور|مشکل|چرا|چطور درست)/.test(text);
+  const wantsImage = /(عکس|تصویر|نقاشی|پوستر|لوگو|آواتار|والپیپر|تصویرسازی|بکش|طراحی\s+(عکس|تصویر|لوگو|پوستر)|image|picture|photo|draw|logo|portrait|wallpaper|avatar)/i.test(text);
+  const lastAssistant = [...history].reverse().find((m) => m.role === 'assistant');
+  const hadRecentImage = Boolean((lastAssistant?.sources || []).some((s) => s.imageData));
+  const isFollowupEdit = hadRecentImage && /(حالا|روش|سوارش|تغییر|عوض|اضافه|حذف|رنگ|پس‌زمینه|پس زمینه|بزرگ|کوچیک|کیفیت|شبیه|اونو)/.test(text);
+  return (!isComplaint && (wantsImage || isFollowupEdit))
+    ? TOOL_DECLARATIONS
+    : TOOL_DECLARATIONS.filter((t) => t.name !== 'generate_image');
+}
+
 export async function runAgentTurn({
   repos, user, conversation, userText, attachments = [], settings,
   emit = () => {}, aiGenerator = generateWithTools, searchRunner = runGroundedWebSearch
@@ -72,12 +87,13 @@ export async function runAgentTurn({
   for (const att of attachments) currentParts.push(await attachmentToGeminiPart(att));
   contents.push({ role: 'user', parts: currentParts });
 
-  return executeAgentLoop({ repos, user, conversation, settings, systemInstruction, contents, emit, aiGenerator, searchRunner });
+  const activeTools = selectToolsForTurn(userText, history);
+  return executeAgentLoop({ repos, user, conversation, settings, systemInstruction, contents, emit, aiGenerator, searchRunner, activeTools });
 }
 
 async function executeAgentLoop({
   repos, user, conversation, settings, systemInstruction, contents, emit, aiGenerator, searchRunner,
-  initialTaskId = null, initialSources = [], initialTrace = []
+  initialTaskId = null, initialSources = [], initialTrace = [], activeTools = TOOL_DECLARATIONS
 }) {
   let activeTaskId = initialTaskId;
   const collectedSources = [...initialSources];
@@ -87,7 +103,7 @@ async function executeAgentLoop({
     emit('status', { phase: 'thinking', iteration: iter + 1 });
     const response = await aiGenerator({
       model: env.geminiModel, contents, systemInstruction,
-      functionDeclarations: TOOL_DECLARATIONS, thinkingLevel: settings.thinking_level || 'MEDIUM', onTextDelta: (delta) => emit('assistant_delta', { delta })
+      functionDeclarations: activeTools, thinkingLevel: settings.thinking_level || 'MEDIUM', onTextDelta: (delta) => emit('assistant_delta', { delta })
     });
 
     const modelContent = response.candidates?.[0]?.content;
