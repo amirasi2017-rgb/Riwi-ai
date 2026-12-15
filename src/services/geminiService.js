@@ -21,36 +21,72 @@ export async function attachmentToGeminiPart(attachment) {
   return { text: `[Attached File | ID: ${attachment.id} | Name: ${attachment.original_name}]\n${textContent}` };
 }
 
-export async function generateWithTools({ model, contents, systemInstruction, functionDeclarations, thinkingLevel = 'HIGH', onTextDelta }) {
+export async function generateWithTools({ model, contents, systemInstruction, functionDeclarations, thinkingLevel = 'MEDIUM', onTextDelta }) {
   const ai = getGeminiClient();
-  const config = { systemInstruction, tools: [{ functionDeclarations }] };
-  if (model.includes('gemini-4') && ['LOW', 'MEDIUM', 'HIGH', 'XHIGH'].includes(thinkingLevel)) {
-    config.thinkingConfig = { thinkingLevel };
+  const candidates = [...new Set([
+    model,
+    'gemini-3.5-flash-lite',
+    'gemini-3.8-flash',
+    'gemini-4-hydrogen',
+    'gemini-3.6-flash'
+  ].filter(Boolean))];
+
+  let lastErr = null;
+
+  for (const candidateModel of candidates) {
+    let fullText = '';
+    const allFunctionCalls = [];
+    const collectedParts = [];
+    const ac = new AbortController();
+    const firstChunkTimer = setTimeout(() => ac.abort(new Error('Model first-token timeout')), 18000);
+
+    try {
+      const config = { systemInstruction, tools: [{ functionDeclarations }], abortSignal: ac.signal };
+      if (candidateModel.includes('gemini-4') && ['LOW', 'MEDIUM', 'HIGH', 'XHIGH'].includes(thinkingLevel)) {
+        config.thinkingConfig = { thinkingLevel };
+      }
+
+      const stream = await ai.models.generateContentStream({ model: candidateModel, contents, config });
+      let gotAnyChunk = false;
+
+      for await (const chunk of stream) {
+        if (!gotAnyChunk) {
+          gotAnyChunk = true;
+          clearTimeout(firstChunkTimer);
+        }
+        const parts = chunk.candidates?.[0]?.content?.parts || [];
+        for (const part of parts) {
+          if (part.functionCall) allFunctionCalls.push(part.functionCall);
+          collectedParts.push(part);
+        }
+        const delta = chunk.text || '';
+        if (delta) {
+          fullText += delta;
+          if (typeof onTextDelta === 'function') onTextDelta(delta);
+        }
+      }
+      clearTimeout(firstChunkTimer);
+
+      return {
+        text: fullText,
+        functionCalls: allFunctionCalls,
+        candidates: [{ content: { role: 'model', parts: collectedParts } }]
+      };
+    } catch (err) {
+      clearTimeout(firstChunkTimer);
+      lastErr = err;
+      const msg = String(err?.message || '');
+      const retryable = !fullText && allFunctionCalls.length === 0 && (
+        err?.name === 'AbortError' || msg.includes('aborted') || msg.includes('timeout') ||
+        msg.includes('503') || msg.includes('429') || msg.includes('UNAVAILABLE') ||
+        msg.includes('high demand') || msg.includes('overloaded') ||
+        msg.includes('404') || msg.includes('not found')
+      );
+      if (!retryable) throw err;
+    }
   }
 
-  const stream = await ai.models.generateContentStream({ model, contents, config });
-  let fullText = '';
-  const allFunctionCalls = [];
-  const collectedParts = [];
-
-  for await (const chunk of stream) {
-    const parts = chunk.candidates?.[0]?.content?.parts || [];
-    for (const part of parts) {
-      if (part.functionCall) allFunctionCalls.push(part.functionCall);
-      collectedParts.push(part);
-    }
-    const delta = chunk.text || '';
-    if (delta) {
-      fullText += delta;
-      if (typeof onTextDelta === 'function') onTextDelta(delta);
-    }
-  }
-
-  return {
-    text: fullText,
-    functionCalls: allFunctionCalls,
-    candidates: [{ content: { role: 'model', parts: collectedParts } }]
-  };
+  throw lastErr || new Error('سرورهای رایگان گوگل موقتاً شلوغ هستند، چند لحظه بعد دوباره امتحان کنید.');
 }
 
 async function fetchFreeWebFallback(query) {
@@ -105,12 +141,7 @@ async function fetchFreeWebFallback(query) {
   await Promise.all(tasks);
   const seen = new Set();
   const uniqueSources = sources.filter((s) => s.url && !seen.has(s.url) && seen.add(s.url));
-  return {
-    ok: snippets.length > 0,
-    query,
-    summary: snippets.join('\n') || 'No live web results found.',
-    sources: uniqueSources
-  };
+  return { ok: snippets.length > 0, query, summary: snippets.join('\n') || 'No live web results found.', sources: uniqueSources };
 }
 
 export async function runGroundedWebSearch(query, model = env.geminiSearchModel) {
@@ -130,12 +161,8 @@ export async function runGroundedWebSearch(query, model = env.geminiSearchModel)
         const title = chunk?.web?.title || uri;
         if (uri && !seen.has(uri)) { seen.add(uri); sources.push({ title, url: uri }); }
       }
-      if (sources.length > 0 || response.text) {
-        return { ok: true, query, summary: response.text || '', sources };
-      }
-    } catch {
-      // Free-tier Google Search grounding unavailable -> fall back seamlessly
-    }
+      if (sources.length > 0 || response.text) return { ok: true, query, summary: response.text || '', sources };
+    } catch {}
   }
   return fetchFreeWebFallback(query);
 }
