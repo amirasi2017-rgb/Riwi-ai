@@ -12,12 +12,12 @@ export const APPROVAL_REQUIRED_TOOLS = new Set(['request_sensitive_action', 'del
 export const TOOL_DECLARATIONS = [
   {
     name: 'generate_image',
-    description: 'Generate an AI image from a detailed English prompt using FLUX.1 Schnell. Translate non-English image requests into a vivid English prompt.',
+    description: 'Generate a safe, high-quality AI image (art, portraits, logos, scenes, products). Translate requests into a rich, vivid English prompt specifying subject, lighting, composition, camera lens, and style. NEVER generate sexually explicit or NSFW images.',
     parameters: {
       type: Type.OBJECT,
       properties: {
         prompt: { type: Type.STRING, description: 'Detailed English image prompt' },
-        steps: { type: Type.INTEGER, description: 'Optional 1 to 8 steps (default 4)' }
+        steps: { type: Type.INTEGER, description: 'Optional 1 to 8 steps (default 6 for sharper quality)' }
       },
       required: ['prompt']
     }

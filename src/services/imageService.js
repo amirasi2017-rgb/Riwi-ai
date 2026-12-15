@@ -1,6 +1,28 @@
 import { env } from '../config/env.js';
 
-export async function generateImage({ prompt, steps = 4 }) {
+const BLOCKED_PATTERNS = [
+  /\b(nsfw|porn|pornography|porno|nude|nudity|naked|hentai|erotic|erotica|xxx|sexually explicit|intercourse|genitalia|fetish|bdsm|topless|bottomless|stripper|onlyfans|child sexual|underage|gore|beheading)\b/i,
+  /(سکس|پورن|پورنو|شهوانی|برهنه|لخت|آلت تناسلی|رابطه جنسی|محتوای بزرگسالان)/
+];
+
+export function isPromptSafe(prompt) {
+  const text = String(prompt || '').trim();
+  if (!text) return false;
+  return !BLOCKED_PATTERNS.some((re) => re.test(text));
+}
+
+export async function generateImage({ prompt, steps = 6 }) {
+  const cleanPrompt = String(prompt || '').trim().slice(0, 1800);
+  if (!cleanPrompt) return { ok: false, error: 'متن توصیف تصویر خالی است.' };
+
+  if (!isPromptSafe(cleanPrompt)) {
+    return {
+      ok: false,
+      blocked: true,
+      error: 'این درخواست به دلیل قوانین ایمنی محتوا مسدود شد و امکان ساخت آن وجود ندارد.'
+    };
+  }
+
   if (!env.cloudflareAccountId || !env.cloudflareApiToken) {
     return {
       ok: false,
@@ -8,10 +30,7 @@ export async function generateImage({ prompt, steps = 4 }) {
     };
   }
 
-  const cleanPrompt = String(prompt || '').trim().slice(0, 1800);
-  if (!cleanPrompt) return { ok: false, error: 'Image prompt is empty.' };
-
-  const safeSteps = Math.min(8, Math.max(1, Number(steps) || 4));
+  const safeSteps = Math.min(8, Math.max(1, Number(steps) || 6));
   const url = `https://api.cloudflare.com/client/v4/accounts/${env.cloudflareAccountId}/ai/run/@cf/black-forest-labs/flux-1-schnell`;
 
   const res = await fetch(url, {
