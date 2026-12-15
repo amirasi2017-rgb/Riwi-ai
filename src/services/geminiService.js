@@ -2,7 +2,7 @@ import { GoogleGenAI } from '@google/genai';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { env } from '../config/env.js';
-import { callGroqStream } from './groqService.js';
+import { callCloudflareTextStream, callGroqStream } from './groqService.js';
 
 let cachedClient = null;
 
@@ -24,62 +24,65 @@ export async function attachmentToGeminiPart(attachment) {
 
 export async function generateWithTools({ model, contents, systemInstruction, functionDeclarations, thinkingLevel = 'MEDIUM', onTextDelta }) {
   const hasBinaryMedia = contents.some((t) => (t.parts || []).some((p) => p.inlineData));
+  const preferCf = String(process.env.AI_PRIORITY || '').toLowerCase() === 'cloudflare';
 
   if (!hasBinaryMedia && env.groqApiKey) {
-    try {
-      return await callGroqStream({ systemInstruction, contents, functionDeclarations, onTextDelta });
-    } catch (groqErr) {
-      if (!env.geminiApiKey) throw groqErr;
-    }
+    try { return await callGroqStream({ systemInstruction, contents, functionDeclarations, onTextDelta }); } catch {}
   }
 
-  const ai = getGeminiClient();
-  const candidates = [...new Set([model, 'gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-4-hydrogen'].filter(Boolean))];
+  if (!hasBinaryMedia && preferCf && env.cloudflareAccountId && env.cloudflareApiToken) {
+    try { return await callCloudflareTextStream({ systemInstruction, contents, functionDeclarations, onTextDelta }); } catch {}
+  }
+
   let lastErr = null;
+  if (env.geminiApiKey) {
+    const ai = getGeminiClient();
+    const candidates = [...new Set([model, 'gemini-3.8-flash', 'gemini-3.5-flash-lite'].filter(Boolean))];
 
-  for (const candidateModel of candidates) {
-    let fullText = '';
-    const allFunctionCalls = [];
-    const collectedParts = [];
-    const ac = new AbortController();
-    const firstChunkTimer = setTimeout(() => ac.abort(new Error('Model first-token timeout')), 15000);
+    for (const candidateModel of candidates) {
+      let fullText = '';
+      const allFunctionCalls = [];
+      const collectedParts = [];
+      const ac = new AbortController();
+      const firstChunkTimer = setTimeout(() => ac.abort(new Error('Model timeout')), 9000);
 
-    try {
-      const config = { systemInstruction, tools: [{ functionDeclarations }], abortSignal: ac.signal };
-      if (candidateModel.includes('gemini-4') && ['LOW', 'MEDIUM', 'HIGH', 'XHIGH'].includes(thinkingLevel)) {
-        config.thinkingConfig = { thinkingLevel };
-      }
-      const stream = await ai.models.generateContentStream({ model: candidateModel, contents, config });
-      let gotAnyChunk = false;
-      for await (const chunk of stream) {
-        if (!gotAnyChunk) { gotAnyChunk = true; clearTimeout(firstChunkTimer); }
-        const parts = chunk.candidates?.[0]?.content?.parts || [];
-        for (const part of parts) {
-          if (part.functionCall) allFunctionCalls.push(part.functionCall);
-          collectedParts.push(part);
+      try {
+        const config = { systemInstruction, tools: [{ functionDeclarations }], abortSignal: ac.signal };
+        if (candidateModel.includes('gemini-4') && ['LOW', 'MEDIUM', 'HIGH', 'XHIGH'].includes(thinkingLevel)) {
+          config.thinkingConfig = { thinkingLevel };
         }
-        const delta = chunk.text || '';
-        if (delta) { fullText += delta; if (typeof onTextDelta === 'function') onTextDelta(delta); }
+        const stream = await ai.models.generateContentStream({ model: candidateModel, contents, config });
+        let gotAnyChunk = false;
+        for await (const chunk of stream) {
+          if (!gotAnyChunk) { gotAnyChunk = true; clearTimeout(firstChunkTimer); }
+          const parts = chunk.candidates?.[0]?.content?.parts || [];
+          for (const part of parts) {
+            if (part.functionCall) allFunctionCalls.push(part.functionCall);
+            collectedParts.push(part);
+          }
+          const delta = chunk.text || '';
+          if (delta) { fullText += delta; if (typeof onTextDelta === 'function') onTextDelta(delta); }
+        }
+        clearTimeout(firstChunkTimer);
+        return { text: fullText, functionCalls: allFunctionCalls, candidates: [{ content: { role: 'model', parts: collectedParts } }] };
+      } catch (err) {
+        clearTimeout(firstChunkTimer);
+        lastErr = err;
+        const msg = String(err?.message || '');
+        const retryable = !fullText && allFunctionCalls.length === 0 && (
+          err?.name === 'AbortError' || msg.includes('aborted') || msg.includes('timeout') ||
+          msg.includes('503') || msg.includes('429') || msg.includes('UNAVAILABLE') ||
+          msg.includes('high demand') || msg.includes('overloaded') || msg.includes('404')
+        );
+        if (!retryable) throw err;
       }
-      clearTimeout(firstChunkTimer);
-      return { text: fullText, functionCalls: allFunctionCalls, candidates: [{ content: { role: 'model', parts: collectedParts } }] };
-    } catch (err) {
-      clearTimeout(firstChunkTimer);
-      lastErr = err;
-      const msg = String(err?.message || '');
-      const retryable = !fullText && allFunctionCalls.length === 0 && (
-        err?.name === 'AbortError' || msg.includes('aborted') || msg.includes('timeout') ||
-        msg.includes('503') || msg.includes('429') || msg.includes('UNAVAILABLE') ||
-        msg.includes('high demand') || msg.includes('overloaded') || msg.includes('404')
-      );
-      if (!retryable) throw err;
     }
   }
 
-  if (!hasBinaryMedia && env.groqApiKey) {
-    return callGroqStream({ systemInstruction, contents, functionDeclarations, onTextDelta });
+  if (!hasBinaryMedia && env.cloudflareAccountId && env.cloudflareApiToken) {
+    return callCloudflareTextStream({ systemInstruction, contents, functionDeclarations, onTextDelta });
   }
-  throw lastErr || new Error('سرورهای رایگان فعلاً شلوغ هستند، چند ثانیه بعد دوباره امتحان کنید.');
+  throw lastErr || new Error('سرورهای رایگان موقتاً شلوغ هستند، چند ثانیه بعد امتحان کنید.');
 }
 
 async function fetchFreeWebFallback(query) {

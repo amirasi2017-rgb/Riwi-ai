@@ -30,7 +30,7 @@ function toOpenAiMessages(systemInstruction, contents) {
         return { id, type: 'function', function: { name, arguments: JSON.stringify(p.functionCall.args || {}) } };
       });
       if (text || calls.length > 0) {
-        const msg = { role: 'assistant', content: text || null };
+        const msg = { role: 'assistant', content: text || '' };
         if (calls.length > 0) msg.tool_calls = calls;
         messages.push(msg);
       }
@@ -48,9 +48,7 @@ function toOpenAiMessages(systemInstruction, contents) {
   return messages;
 }
 
-export async function callGroqStream({ systemInstruction, contents, functionDeclarations, onTextDelta }) {
-  if (!env.groqApiKey) throw new Error('GROQ_API_KEY not configured');
-  const models = ['openai/gpt-oss-120b', 'llama-3.1-8b-instant'];
+async function callOpenAiCompatStream({ url, apiKey, models, systemInstruction, contents, functionDeclarations, onTextDelta }) {
   const messages = toOpenAiMessages(systemInstruction, contents);
   const tools = (functionDeclarations || []).map((d) => ({
     type: 'function',
@@ -58,19 +56,22 @@ export async function callGroqStream({ systemInstruction, contents, functionDecl
   }));
 
   let lastErr = null;
-  for (const groqModel of models) {
+  for (const m of models) {
     const ac = new AbortController();
-    const timer = setTimeout(() => ac.abort(new Error('Groq timeout')), 15000);
+    const timer = setTimeout(() => ac.abort(new Error('Provider timeout')), 15000);
     try {
-      const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      const body = { model: m, messages, stream: true };
+      if (tools.length > 0) body.tools = tools;
+
+      const res = await fetch(url, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${env.groqApiKey}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: groqModel, messages, tools, tool_choice: 'auto', stream: true }),
+        headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
         signal: ac.signal
       });
       if (!res.ok || !res.body) {
         const errTxt = await res.text().catch(() => '');
-        throw new Error(`Groq HTTP ${res.status}: ${errTxt.slice(0, 200)}`);
+        throw new Error(`HTTP ${res.status}: ${errTxt.slice(0, 200)}`);
       }
 
       clearTimeout(timer);
@@ -125,5 +126,27 @@ export async function callGroqStream({ systemInstruction, contents, functionDecl
       lastErr = err;
     }
   }
-  throw lastErr || new Error('Groq failed');
+  throw lastErr || new Error('OpenAI-compatible provider failed');
+}
+
+export async function callGroqStream(opts) {
+  if (!env.groqApiKey) throw new Error('GROQ_API_KEY not configured');
+  return callOpenAiCompatStream({
+    url: 'https://api.groq.com/openai/v1/chat/completions',
+    apiKey: env.groqApiKey,
+    models: ['openai/gpt-oss-120b', 'llama-3.1-8b-instant'],
+    ...opts
+  });
+}
+
+export async function callCloudflareTextStream(opts) {
+  if (!env.cloudflareAccountId || !env.cloudflareApiToken) {
+    throw new Error('Cloudflare credentials not configured');
+  }
+  return callOpenAiCompatStream({
+    url: `https://api.cloudflare.com/client/v4/accounts/${env.cloudflareAccountId}/ai/v1/chat/completions`,
+    apiKey: env.cloudflareApiToken,
+    models: ['@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/zai-org/glm-4.7-flash', '@cf/meta/llama-3.1-8b-instruct-fast'],
+    ...opts
+  });
 }
