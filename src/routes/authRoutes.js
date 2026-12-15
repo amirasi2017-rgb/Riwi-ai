@@ -32,7 +32,8 @@ export function createAuthRoutes(repos) {
       return res.status(400).json({ error: 'Valid name, email, and password (6+ chars) required.' });
     }
     if (repos.users.findByEmailWithHash(email)) return res.status(409).json({ error: 'Email already registered.' });
-    const user = repos.users.create({ email, name, passwordHash: hashPassword(password), role: 'user' });
+    const role = env.adminEmail && email.trim().toLowerCase() === env.adminEmail ? 'owner' : 'user';
+    const user = repos.users.create({ email, name, passwordHash: hashPassword(password), role });
     const token = signSessionToken({ userId: user.id, role: user.role });
     setSessionCookie(res, token);
     res.status(201).json({ user, token });

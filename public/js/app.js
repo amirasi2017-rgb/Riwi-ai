@@ -14,6 +14,7 @@ async function bootstrap() {
   applyLanguage(state.settings.language);
   bindEvents();
   $('setServerUrl').value = localStorage.getItem('riwo_api_base') || '';
+  $('serverUrlGroup')?.classList.toggle('hidden', state.user?.role !== 'owner');
   try {
     const session = await apiFetch('/api/auth/session');
     state.authMode = session.authMode;
@@ -412,10 +413,12 @@ function bindEvents() {
 
   $('settingsForm').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const prevBase = getApiBase();
-    const newServerUrl = $('setServerUrl').value.trim().replace(/[/?#\s]+$/, '');
-    setApiBase(newServerUrl);
-    if (newServerUrl && newServerUrl !== prevBase) { window.location.reload(); return; }
+    if (state.user?.role === 'owner') {
+      const prevBase = getApiBase();
+      const newServerUrl = $('setServerUrl').value.trim().replace(/[/?#\s]+$/, '');
+      setApiBase(newServerUrl);
+      if (newServerUrl && newServerUrl !== prevBase) { window.location.reload(); return; }
+    }
     if (!state.user) { window.location.reload(); return; }
     const { settings } = await apiFetch('/api/settings', {
       method: 'PUT',

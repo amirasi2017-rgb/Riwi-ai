@@ -24,6 +24,7 @@ export const env = {
   ownerName: process.env.OWNER_NAME?.trim() || 'Owner',
   ownerEmail: process.env.OWNER_EMAIL?.trim() || 'owner@riwo.local',
   ownerPin: process.env.OWNER_PIN?.trim() || '',
+  adminEmail: process.env.ADMIN_EMAIL?.trim().toLowerCase() || '',
   sessionSecret,
   actionWebhookUrl: process.env.ACTION_WEBHOOK_URL?.trim() || ''
 };
