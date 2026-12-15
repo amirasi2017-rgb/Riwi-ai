@@ -217,6 +217,11 @@ async function handleSendMessage(e) {
   state.pendingAttachments = []; renderAttachmentPreview();
   const liveBar = $('agentLiveBar'), liveText = $('agentLiveText');
   liveText.textContent = t(state.settings.language, 'thinking'); liveBar.classList.remove('hidden');
+
+  let streamText = '';
+  let streamBubble = null;
+  const removeStreamRow = () => { document.getElementById('streamRow')?.remove(); streamBubble = null; };
+
   try {
     await streamChat({
       conversationId: state.activeConversationId, message: text, attachmentIds,
@@ -227,18 +232,35 @@ async function handleSendMessage(e) {
         } else if (event === 'conversation_updated') {
           const idx = state.conversations.findIndex((c) => c.id === data.id);
           if (idx !== -1) state.conversations[idx] = data; renderConversations();
-        } else if (event === 'user_message' || event === 'assistant_message') { state.messages.push(data); renderMessages(); }
-        else if (event === 'tool_start') liveText.textContent = `⚡ ${data.name}...`;
-        else if (event === 'task_updated') await refreshTasks();
+        } else if (event === 'user_message') {
+          state.messages.push(data); renderMessages();
+        } else if (event === 'assistant_delta') {
+          liveBar.classList.add('hidden');
+          streamText += data.delta || '';
+          if (!streamBubble) {
+            const row = document.createElement('div');
+            row.id = 'streamRow'; row.className = 'msg-row assistant';
+            streamBubble = document.createElement('div');
+            streamBubble.className = 'msg-bubble md-body';
+            row.appendChild(streamBubble);
+            $('chatMessages').appendChild(row);
+          }
+          streamBubble.innerHTML = renderMarkdown(streamText);
+          $('chatMessages').scrollTop = $('chatMessages').scrollHeight;
+        } else if (event === 'assistant_message') {
+          removeStreamRow(); state.messages.push(data); renderMessages();
+        } else if (event === 'tool_start') {
+          removeStreamRow(); streamText = ''; liveBar.classList.remove('hidden'); liveText.textContent = `⚡ ${data.name}...`;
+        } else if (event === 'task_updated') await refreshTasks();
         else if (event === 'memory_updated') { state.memories.unshift(data); renderMemories(); }
-        else if (event === 'approval_required') { state.approvals.push(data); renderMessages(); await refreshTasks(); }
-        else if (event === 'error') { state.messages.push({ role: 'assistant', content: `⚠ ${data.error}` }); renderMessages(); }
+        else if (event === 'approval_required') { removeStreamRow(); state.approvals.push(data); renderMessages(); await refreshTasks(); }
+        else if (event === 'error') { removeStreamRow(); state.messages.push({ role: 'assistant', content: `⚠ ${data.error}` }); renderMessages(); }
       }
     });
   } catch (err) {
-    state.messages.push({ role: 'assistant', content: `⚠ ${err.message}` }); renderMessages();
+    removeStreamRow(); state.messages.push({ role: 'assistant', content: `⚠ ${err.message}` }); renderMessages();
   } finally {
-    state.isStreaming = false; $('sendBtn').disabled = false; liveBar.classList.add('hidden');
+    removeStreamRow(); state.isStreaming = false; $('sendBtn').disabled = false; liveBar.classList.add('hidden');
   }
 }
 

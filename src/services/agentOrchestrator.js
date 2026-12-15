@@ -77,7 +77,7 @@ async function executeAgentLoop({
     emit('status', { phase: 'thinking', iteration: iter + 1 });
     const response = await aiGenerator({
       model: env.geminiModel, contents, systemInstruction,
-      functionDeclarations: TOOL_DECLARATIONS, thinkingLevel: settings.thinking_level || 'MEDIUM'
+      functionDeclarations: TOOL_DECLARATIONS, thinkingLevel: settings.thinking_level || 'MEDIUM', onTextDelta: (delta) => emit('assistant_delta', { delta })
     });
 
     const modelContent = response.candidates?.[0]?.content;
