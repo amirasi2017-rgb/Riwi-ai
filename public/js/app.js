@@ -160,7 +160,8 @@ function renderMessages() {
         wrap.style.cssText = 'margin-top:10px;display:flex;flex-direction:column;gap:8px;';
         const img = document.createElement('img');
         img.src = imgItem.imageData; img.alt = imgItem.prompt || 'RIWO AI';
-        img.style.cssText = 'width:100%;max-width:420px;border-radius:14px;border:1px solid var(--border-gold);';
+        img.style.cssText = 'width:100%;max-width:420px;border-radius:14px;border:1px solid var(--border-gold);cursor:pointer;';
+        img.addEventListener('click', () => openLightbox(imgItem.imageData));
         const dl = document.createElement('button');
         dl.type = 'button'; dl.className = 'source-chip'; dl.style.cursor = 'pointer';
         dl.textContent = '⬇ دانلود تصویر';
@@ -470,7 +471,7 @@ function bindEvents() {
     } catch (err) { alert(err.message); }
   });
   $('chatForm').addEventListener('submit', handleSendMessage);
-  $('chatInput').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('chatForm').requestSubmit(); } });
+  $('chatInput').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $('chatForm').requestSubmit(); } });
   $('chatInput').addEventListener('input', (e) => { e.target.style.height = 'auto'; e.target.style.height = `${Math.min(e.target.scrollHeight, 150)}px`; });
   $('fileInput').addEventListener('change', handleFileSelect);
   $('refreshTasksBtn').addEventListener('click', refreshTasks);
@@ -551,6 +552,11 @@ function bindEvents() {
       $('authError').textContent = t(state.settings.language, 'resetDone');
     } catch (err) { $('authError').style.color = 'var(--danger)'; $('authError').textContent = err.message; }
   });
+  $('lightboxCloseBtn')?.addEventListener('click', closeLightbox);
+  $('lightboxBody')?.addEventListener('click', (e) => { if (e.target === $('lightboxBody')) closeLightbox(); });
+  $('lightboxDownloadBtn')?.addEventListener('click', () => {
+    if (activeLightboxImg) downloadImageData(activeLightboxImg, $('lightboxDownloadBtn'));
+  });
   $('logoutBtn').addEventListener('click', async () => {
     await apiFetch('/api/auth/logout', { method: 'POST' }); clearAuthToken(); window.location.reload();
   });
@@ -572,4 +578,34 @@ async function loadAdminUsers() {
       box.appendChild(div);
     }
   } catch {}
+}
+
+let activeLightboxImg = '';
+function openLightbox(imageData) {
+  activeLightboxImg = imageData;
+  $('lightboxImg').src = imageData;
+  $('lightboxDownloadBtn').textContent = state.settings.language === 'en' ? '⬇ Download' : '⬇ دانلود تصویر';
+  $('imageLightbox').classList.remove('hidden');
+}
+function closeLightbox() {
+  $('imageLightbox').classList.add('hidden');
+  $('lightboxImg').src = '';
+  activeLightboxImg = '';
+}
+async function downloadImageData(imageData, btn) {
+  if (!imageData) return;
+  btn.disabled = true;
+  try {
+    const { downloadPath } = await apiFetch('/api/images/prepare', {
+      method: 'POST', body: JSON.stringify({ imageData })
+    });
+    const url = apiUrl(downloadPath);
+    const w = window.open(url, '_blank', 'noopener');
+    if (!w) {
+      const a = document.createElement('a');
+      a.href = url; a.target = '_blank'; a.download = 'riwo-ai-image.jpg';
+      document.body.appendChild(a); a.click(); a.remove();
+    }
+  } catch (err) { alert(err.message); }
+  finally { btn.disabled = false; }
 }

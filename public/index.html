@@ -178,6 +178,15 @@
     </div>
   </div>
 
+  <div id="imageLightbox" class="lightbox hidden">
+    <div class="lightbox-topbar">
+      <button id="lightboxDownloadBtn" type="button" class="btn-gold small-btn">⬇ دانلود تصویر</button>
+      <button id="lightboxCloseBtn" type="button" class="icon-btn" aria-label="Close">✕</button>
+    </div>
+    <div id="lightboxBody" class="lightbox-body">
+      <img id="lightboxImg" alt="RIWO AI" />
+    </div>
+  </div>
   <script type="module" src="/js/app.js"></script>
   <script>if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => {});</script>
 </body>
