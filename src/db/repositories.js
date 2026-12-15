@@ -26,6 +26,8 @@ export function createRepositories(db) {
       findById: (id) => one(`SELECT id, email, name, role, created_at FROM users WHERE id = ?`, [id]),
       findByEmailWithHash: (email) => one(`SELECT * FROM users WHERE lower(email) = lower(?)`, [email]),
       getOwner: () => one(`SELECT id, email, name, role, created_at FROM users WHERE role = 'owner' LIMIT 1`),
+      listAll: () => all(`SELECT id, email, name, role, created_at FROM users ORDER BY created_at DESC`),
+      updatePassword: (userId, passwordHash) => run(`UPDATE users SET password_hash = ? WHERE id = ?`, [passwordHash, userId]),
       async create({ email, name, passwordHash, role = 'user' }) {
         const id = uid();
         const now = nowIso();
@@ -188,6 +190,20 @@ export function createRepositories(db) {
         await run(`UPDATE approvals SET status = ?, resolution_note = ?, resolved_at = ? WHERE id = ? AND user_id = ?`, [status, resolutionNote.slice(0, 1000), nowIso(), id, userId]);
         return this.get(userId, id);
       }
+    },
+
+    passwordResets: {
+      async create({ userId, email, codeHash, expiresAt }) {
+        const id = uid();
+        await run(`INSERT INTO password_resets (id, user_id, email, code_hash, expires_at, used_at, created_at) VALUES (?, ?, ?, ?, ?, NULL, ?)`,
+          [id, userId, email.trim().toLowerCase(), codeHash, expiresAt, nowIso()]);
+        return id;
+      },
+      findValid: (email, codeHash) => one(
+        `SELECT * FROM password_resets WHERE lower(email) = lower(?) AND code_hash = ? AND used_at IS NULL AND expires_at > ? ORDER BY created_at DESC LIMIT 1`,
+        [email.trim(), codeHash, nowIso()]
+      ),
+      markUsed: (id) => run(`UPDATE password_resets SET used_at = ? WHERE id = ?`, [nowIso(), id])
     },
 
     attachments: {

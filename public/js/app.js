@@ -15,6 +15,8 @@ async function bootstrap() {
   bindEvents();
   $('setServerUrl').value = localStorage.getItem('riwo_api_base') || '';
   $('serverUrlGroup')?.classList.toggle('hidden', state.user?.role !== 'owner');
+  $('adminUsersGroup')?.classList.toggle('hidden', state.user?.role !== 'owner');
+  if (state.user?.role === 'owner') loadAdminUsers();
   try {
     const session = await apiFetch('/api/auth/session');
     state.authMode = session.authMode;
@@ -33,7 +35,7 @@ async function bootstrap() {
 
 function showAuthOverlay(session) {
   $('authOverlay').classList.remove('hidden');
-  $('pinForm').classList.add('hidden'); $('loginForm').classList.add('hidden'); $('registerForm').classList.add('hidden');
+  $('pinForm').classList.add('hidden'); $('loginForm').classList.add('hidden'); $('registerForm').classList.add('hidden'); $('forgotForm').classList.add('hidden'); $('resetForm').classList.add('hidden');
   const lang = state.settings.language;
   if (session.pinRequired) {
     $('authSubtitle').textContent = t(lang, 'pinPrompt'); $('pinSubmitBtn').textContent = t(lang, 'unlock');
@@ -41,7 +43,7 @@ function showAuthOverlay(session) {
   } else {
     $('authSubtitle').textContent = t(lang, 'loginPrompt'); $('loginSubmitBtn').textContent = t(lang, 'login');
     $('toggleRegisterBtn').textContent = t(lang, 'noAccount'); $('regSubmitBtn').textContent = t(lang, 'register');
-    $('toggleLoginBtn').textContent = t(lang, 'hasAccount'); $('loginForm').classList.remove('hidden');
+    $('toggleLoginBtn').textContent = t(lang, 'hasAccount'); $('toggleForgotBtn').textContent = t(lang, 'forgotBtn'); $('forgotSubmitBtn').textContent = t(lang, 'sendCode'); $('resetSubmitBtn').textContent = t(lang, 'resetBtn'); $('backToLoginBtn1').textContent = t(lang, 'backToLogin'); $('backToLoginBtn2').textContent = t(lang, 'backToLogin'); $('loginForm').classList.remove('hidden');
   }
 }
 
@@ -456,6 +458,29 @@ function bindEvents() {
       saveAuthToken(token); state.user = user; await initializeWorkspace();
     } catch (err) { $('authError').textContent = err.message; }
   });
+  $('toggleForgotBtn').addEventListener('click', () => { $('loginForm').classList.add('hidden'); $('forgotForm').classList.remove('hidden'); $('authError').textContent = ''; });
+  $('backToLoginBtn1').addEventListener('click', () => { $('forgotForm').classList.add('hidden'); $('loginForm').classList.remove('hidden'); $('authError').textContent = ''; });
+  $('backToLoginBtn2').addEventListener('click', () => { $('resetForm').classList.add('hidden'); $('loginForm').classList.remove('hidden'); $('authError').textContent = ''; });
+  $('forgotForm').addEventListener('submit', async (e) => {
+    e.preventDefault(); $('authError').textContent = '';
+    try {
+      const email = $('forgotEmail').value.trim();
+      await apiFetch('/api/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) });
+      $('resetEmail').value = email;
+      $('forgotForm').classList.add('hidden'); $('resetForm').classList.remove('hidden');
+      $('authError').style.color = 'var(--success)';
+      $('authError').textContent = t(state.settings.language, 'resetSent');
+    } catch (err) { $('authError').style.color = 'var(--danger)'; $('authError').textContent = err.message; }
+  });
+  $('resetForm').addEventListener('submit', async (e) => {
+    e.preventDefault(); $('authError').textContent = '';
+    try {
+      await apiFetch('/api/auth/reset-password', { method: 'POST', body: JSON.stringify({ email: $('resetEmail').value.trim(), code: $('resetCode').value.trim(), newPassword: $('resetNewPassword').value }) });
+      $('resetForm').classList.add('hidden'); $('loginForm').classList.remove('hidden');
+      $('authError').style.color = 'var(--success)';
+      $('authError').textContent = t(state.settings.language, 'resetDone');
+    } catch (err) { $('authError').style.color = 'var(--danger)'; $('authError').textContent = err.message; }
+  });
   $('logoutBtn').addEventListener('click', async () => {
     await apiFetch('/api/auth/logout', { method: 'POST' }); clearAuthToken(); window.location.reload();
   });
@@ -463,3 +488,18 @@ function bindEvents() {
 
 function escapeText(str) { return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 bootstrap();
+
+async function loadAdminUsers() {
+  try {
+    const { users } = await apiFetch('/api/auth/admin/users');
+    const box = $('adminUsersList');
+    if (!box) return;
+    box.innerHTML = '';
+    for (const u of users) {
+      const div = document.createElement('div');
+      div.className = 'step-item';
+      div.innerHTML = `<span>${escapeText(u.name)} — ${escapeText(u.email)}</span><span class="badge badge-awaiting_approval">${escapeText(u.role)}</span>`;
+      box.appendChild(div);
+    }
+  } catch {}
+}

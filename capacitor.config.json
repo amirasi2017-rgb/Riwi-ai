@@ -3,7 +3,7 @@
   "appName": "RIWO AI",
   "webDir": "public",
   "server": {
-    "androidScheme": "http",
+    "url": "https://riwo-ai.onrender.com",
     "cleartext": true
   }
 }

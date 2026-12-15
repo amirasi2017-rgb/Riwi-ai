@@ -26,5 +26,8 @@ export const env = {
   ownerPin: process.env.OWNER_PIN?.trim() || '',
   adminEmail: process.env.ADMIN_EMAIL?.trim().toLowerCase() || '',
   sessionSecret,
-  actionWebhookUrl: process.env.ACTION_WEBHOOK_URL?.trim() || ''
+  actionWebhookUrl: process.env.ACTION_WEBHOOK_URL?.trim() || '',
+  brevoApiKey: process.env.BREVO_API_KEY?.trim() || '',
+  brevoSenderEmail: process.env.BREVO_SENDER_EMAIL?.trim() || '',
+  brevoSenderName: process.env.BREVO_SENDER_NAME?.trim() || 'RIWO AI'
 };

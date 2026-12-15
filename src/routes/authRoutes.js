@@ -1,8 +1,12 @@
 import express from 'express';
+import crypto from 'node:crypto';
 import { env } from '../config/env.js';
+import { requireAuth } from '../middleware/authMiddleware.js';
 import { clearSessionCookie, hashPassword, setSessionCookie, signSessionToken, verifyPassword } from '../services/authService.js';
+import { isEmailConfigured, sendPasswordResetEmail } from '../services/emailService.js';
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+const hashResetCode = (code) => crypto.createHmac('sha256', env.sessionSecret).update(String(code).trim()).digest('hex');
 
 export function createAuthRoutes(repos) {
   const router = express.Router();
@@ -10,7 +14,9 @@ export function createAuthRoutes(repos) {
   router.get('/session', (req, res) => {
     res.json({
       authenticated: Boolean(req.user), user: req.user, authMode: env.authMode,
-      pinRequired: env.authMode === 'owner' && Boolean(env.ownerPin), geminiConfigured: Boolean(env.geminiApiKey)
+      pinRequired: env.authMode === 'owner' && Boolean(env.ownerPin),
+      geminiConfigured: Boolean(env.geminiApiKey),
+      emailConfigured: isEmailConfigured()
     });
   });
 
@@ -46,6 +52,41 @@ export function createAuthRoutes(repos) {
     const token = signSessionToken({ userId: found.id, role: found.role });
     setSessionCookie(res, token);
     res.json({ user: { id: found.id, email: found.email, name: found.name, role: found.role, created_at: found.created_at }, token });
+  }));
+
+  router.post('/forgot-password', wrap(async (req, res) => {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    if (!email) return res.status(400).json({ error: 'ایمیل را وارد کنید.' });
+    if (!isEmailConfigured()) {
+      return res.status(503).json({ error: 'سرویس ارسال ایمیل هنوز روی سرور تنظیم نشده است.' });
+    }
+    const found = await repos.users.findByEmailWithHash(email);
+    if (found) {
+      const code = String(crypto.randomInt(100000, 999999));
+      const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+      await repos.passwordResets.create({ userId: found.id, email: found.email, codeHash: hashResetCode(code), expiresAt });
+      await sendPasswordResetEmail({ toEmail: found.email, toName: found.name, code });
+    }
+    res.json({ ok: true });
+  }));
+
+  router.post('/reset-password', wrap(async (req, res) => {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const code = String(req.body?.code || '').trim();
+    const newPassword = String(req.body?.newPassword || '');
+    if (!email || !code || newPassword.length < 6) {
+      return res.status(400).json({ error: 'ایمیل، کد ۶ رقمی و رمز جدید (حداقل ۶ کاراکتر) الزامی است.' });
+    }
+    const valid = await repos.passwordResets.findValid(email, hashResetCode(code));
+    if (!valid) return res.status(400).json({ error: 'کد نامعتبر یا منقضی شده است.' });
+    await repos.users.updatePassword(valid.user_id, hashPassword(newPassword));
+    await repos.passwordResets.markUsed(valid.id);
+    res.json({ ok: true });
+  }));
+
+  router.get('/admin/users', requireAuth, wrap(async (req, res) => {
+    if (req.user.role !== 'owner') return res.status(403).json({ error: 'Forbidden' });
+    res.json({ users: await repos.users.listAll() });
   }));
 
   router.post('/logout', (_req, res) => { clearSessionCookie(res); res.json({ ok: true }); });

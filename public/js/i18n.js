@@ -27,7 +27,7 @@ export const TRANSLATIONS = {
     geminiMissing: 'کلید GEMINI_API_KEY روی سرور تنظیم نشده است.',
     serverOffline: 'به سرور بک‌اند وصل نیستم. اگه از APK استفاده می‌کنی، از تب «تنظیمات» آدرس سرور (Render یا Termux) رو بزن.',
     pinPrompt: 'پین مالک را وارد کنید:', loginPrompt: 'ورود به حساب RIWO AI', unlock: 'ورود',
-    login: 'ورود', register: 'ساخت حساب', noAccount: 'ثبت‌نام', hasAccount: 'ورود',
+    login: 'ورود', register: 'ساخت حساب', noAccount: 'ثبت‌نام', hasAccount: 'ورود', forgotBtn: 'فراموشی رمز عبور', sendCode: 'ارسال کد به ایمیل', resetBtn: 'ثبت رمز جدید', backToLogin: 'بازگشت به ورود', resetSent: 'اگر ایمیل ثبت شده باشد، کد ۶ رقمی ارسال شد.', resetDone: 'رمز عبور تغییر کرد! حالا وارد شوید.', adminUsersTitle: 'کاربران ثبت‌شده در دیتابیس ابری',
     statPending: 'در انتظار', statRunning: 'در حال اجرا', statCompleted: 'تکمیل‌شده', statFailed: 'ناموفق'
   },
   en: {
@@ -58,7 +58,7 @@ export const TRANSLATIONS = {
     geminiMissing: 'GEMINI_API_KEY is missing on the server.',
     serverOffline: 'Cannot reach backend server. If using APK, set your Server URL in Settings.',
     pinPrompt: 'Enter Owner PIN:', loginPrompt: 'Sign in to RIWO AI', unlock: 'Unlock',
-    login: 'Sign In', register: 'Register', noAccount: 'Need an account? Register', hasAccount: 'Sign In',
+    login: 'Sign In', register: 'Register', noAccount: 'Need an account? Register', hasAccount: 'Sign In', forgotBtn: 'Forgot Password', sendCode: 'Send Reset Code', resetBtn: 'Reset Password', backToLogin: 'Back to Sign In', resetSent: 'If the email exists, a 6-digit code was sent.', resetDone: 'Password updated! Please sign in.', adminUsersTitle: 'Registered Cloud Users',
     statPending: 'Pending', statRunning: 'Running', statCompleted: 'Completed', statFailed: 'Failed'
   }
 };
