@@ -36,9 +36,9 @@ export async function runAgentTurn({
   repos, user, conversation, userText, attachments = [], settings,
   emit = () => {}, aiGenerator = generateWithTools, searchRunner = runGroundedWebSearch
 }) {
-  const memories = repos.memories.list(user.id);
+  const memories = await repos.memories.list(user.id);
   const systemInstruction = buildSystemInstruction({ settings, memories, user });
-  const history = repos.messages.listByConversation(user.id, conversation.id, 30);
+  const history = await repos.messages.listByConversation(user.id, conversation.id, 30);
   const contents = [];
 
   for (const msg of history) {
@@ -47,14 +47,14 @@ export async function runAgentTurn({
     }
   }
 
-  const savedUserMsg = repos.messages.create({
+  const savedUserMsg = await repos.messages.create({
     conversationId: conversation.id, userId: user.id, role: 'user',
     content: userText, attachmentIds: attachments.map((a) => a.id)
   });
   emit('user_message', savedUserMsg);
 
   if (history.length === 0 && userText.trim()) {
-    const renamed = repos.conversations.rename(user.id, conversation.id, userText.trim().replace(/\s+/g, ' ').slice(0, 48));
+    const renamed = await repos.conversations.rename(user.id, conversation.id, userText.trim().replace(/\s+/g, ' ').slice(0, 48));
     if (renamed) emit('conversation_updated', renamed);
   }
 
@@ -86,13 +86,13 @@ async function executeAgentLoop({
     if (functionCalls.length === 0) {
       const finalText = response.text || (settings.language === 'en' ? 'Completed.' : 'انجام شد.');
       if (activeTaskId) {
-        const currentTask = repos.tasks.get(user.id, activeTaskId);
+        const currentTask = await repos.tasks.get(user.id, activeTaskId);
         if (currentTask?.status === 'running') {
-          repos.tasks.updateStatus(user.id, activeTaskId, 'completed', finalText.slice(0, 300));
-          emit('task_updated', repos.tasks.get(user.id, activeTaskId));
+          await repos.tasks.updateStatus(user.id, activeTaskId, 'completed', finalText.slice(0, 300));
+          emit('task_updated', await repos.tasks.get(user.id, activeTaskId));
         }
       }
-      const savedAssistantMsg = repos.messages.create({
+      const savedAssistantMsg = await repos.messages.create({
         conversationId: conversation.id, userId: user.id, role: 'assistant',
         content: finalText, sources: deduplicateSources(collectedSources), toolTrace
       });
@@ -110,7 +110,7 @@ async function executeAgentLoop({
 
       if (APPROVAL_REQUIRED_TOOLS.has(call.name)) {
         if (!activeTaskId) {
-          const implicitTask = repos.tasks.createWithSteps(user.id, {
+          const implicitTask = await repos.tasks.createWithSteps(user.id, {
             conversationId: conversation.id,
             title: args.title || (call.name === 'delete_memory' ? 'Delete Memory' : 'Sensitive Action'),
             goal: args.description || args.reason || 'Approval-gated action',
@@ -118,14 +118,14 @@ async function executeAgentLoop({
             status: 'awaiting_approval'
           });
           activeTaskId = implicitTask.id;
-          repos.tasks.updateStep(user.id, activeTaskId, 0, { status: 'awaiting_approval', resultSummary: 'Waiting for user approval' });
+          await repos.tasks.updateStep(user.id, activeTaskId, 0, { status: 'awaiting_approval', resultSummary: 'Waiting for user approval' });
         } else {
-          repos.tasks.updateStatus(user.id, activeTaskId, 'awaiting_approval', 'Paused pending user approval');
+          await repos.tasks.updateStatus(user.id, activeTaskId, 'awaiting_approval', 'Paused pending user approval');
         }
-        const updatedTask = repos.tasks.get(user.id, activeTaskId);
+        const updatedTask = await repos.tasks.get(user.id, activeTaskId);
         if (updatedTask) emit('task_updated', updatedTask);
 
-        const approval = repos.approvals.create(user.id, {
+        const approval = await repos.approvals.create(user.id, {
           conversationId: conversation.id, taskId: activeTaskId,
           actionType: args.action_type || (call.name === 'delete_memory' ? 'delete_data' : 'irreversible_action'),
           toolName: call.name,
@@ -156,7 +156,7 @@ async function executeAgentLoop({
     contents.push({ role: 'user', parts: functionResponseParts });
   }
 
-  const fallbackMsg = repos.messages.create({
+  const fallbackMsg = await repos.messages.create({
     conversationId: conversation.id, userId: user.id, role: 'assistant',
     content: settings.language === 'en' ? 'Reached max autonomous steps for this turn.' : 'به حداکثر مراحل خودکار در این نوبت رسیدم.',
     sources: deduplicateSources(collectedSources), toolTrace
@@ -167,10 +167,10 @@ async function executeAgentLoop({
 }
 
 export async function resumeAfterApproval({ repos, user, approval, decision, aiGenerator = generateWithTools, searchRunner = runGroundedWebSearch }) {
-  const settings = repos.settings.get(user.id);
-  const memories = repos.memories.list(user.id);
+  const settings = await repos.settings.get(user.id);
+  const memories = await repos.memories.list(user.id);
   const systemInstruction = buildSystemInstruction({ settings, memories, user });
-  const conversation = repos.conversations.get(user.id, approval.conversation_id);
+  const conversation = await repos.conversations.get(user.id, approval.conversation_id);
   const ctx = approval.agentContext || {};
   const contents = Array.isArray(ctx.contents) ? [...ctx.contents] : [];
   const toolTrace = Array.isArray(ctx.toolTrace) ? [...ctx.toolTrace] : [];
@@ -180,21 +180,21 @@ export async function resumeAfterApproval({ repos, user, approval, decision, aiG
   let executionResult;
   if (decision === 'approve') {
     executionResult = await executeApprovedAction({ approval, repos, userId: user.id });
-    repos.approvals.resolve(user.id, approval.id, { status: executionResult.ok ? 'executed' : 'failed', resolutionNote: executionResult.message });
+    await repos.approvals.resolve(user.id, approval.id, { status: executionResult.ok ? 'executed' : 'failed', resolutionNote: executionResult.message });
     if (activeTaskId) {
-      repos.tasks.updateStatus(user.id, activeTaskId, executionResult.ok ? 'running' : 'failed', executionResult.message);
-      const task = repos.tasks.get(user.id, activeTaskId);
+      await repos.tasks.updateStatus(user.id, activeTaskId, executionResult.ok ? 'running' : 'failed', executionResult.message);
+      const task = await repos.tasks.get(user.id, activeTaskId);
       const waitingStep = task?.steps?.find((s) => s.status === 'awaiting_approval');
       if (waitingStep) {
-        repos.tasks.updateStep(user.id, activeTaskId, waitingStep.step_index, {
+        await repos.tasks.updateStep(user.id, activeTaskId, waitingStep.step_index, {
           status: executionResult.ok ? 'completed' : 'failed', resultSummary: executionResult.message
         });
       }
     }
   } else {
     executionResult = { ok: false, rejectedByUser: true, message: 'User rejected the sensitive action.' };
-    repos.approvals.resolve(user.id, approval.id, { status: 'rejected', resolutionNote: 'Rejected by user' });
-    if (activeTaskId) repos.tasks.updateStatus(user.id, activeTaskId, 'failed', 'Rejected by user');
+    await repos.approvals.resolve(user.id, approval.id, { status: 'rejected', resolutionNote: 'Rejected by user' });
+    if (activeTaskId) await repos.tasks.updateStatus(user.id, activeTaskId, 'failed', 'Rejected by user');
   }
 
   toolTrace.push({ name: approval.tool_name, args: approval.payload, ok: executionResult.ok, summary: executionResult.message });
@@ -206,12 +206,12 @@ export async function resumeAfterApproval({ repos, user, approval, decision, aiG
       aiGenerator, searchRunner, initialTaskId: activeTaskId, initialSources: collectedSources, initialTrace: toolTrace
     });
     return {
-      approval: repos.approvals.get(user.id, approval.id),
+      approval: await repos.approvals.get(user.id, approval.id),
       executionResult, message: resumed.message || null,
-      task: activeTaskId ? repos.tasks.get(user.id, activeTaskId) : null
+      task: activeTaskId ? await repos.tasks.get(user.id, activeTaskId) : null
     };
   }
-  return { approval: repos.approvals.get(user.id, approval.id), executionResult, message: null, task: null };
+  return { approval: await repos.approvals.get(user.id, approval.id), executionResult, message: null, task: null };
 }
 
 function deduplicateSources(sources) {

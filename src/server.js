@@ -16,8 +16,8 @@ import { createUploadRoutes } from './routes/uploadRoutes.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.resolve(__dirname, '../public');
 
-export function createApp(dbPath = env.dbPath) {
-  const db = initDatabase(dbPath);
+export async function createApp(dbPath = env.dbPath) {
+  const db = await initDatabase(dbPath);
   const repos = createRepositories(db);
   const app = express();
 
@@ -37,7 +37,12 @@ export function createApp(dbPath = env.dbPath) {
   app.use(attachAuth(repos));
 
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, app: 'RIWO AI', model: env.geminiModel, geminiConfigured: Boolean(env.geminiApiKey), authMode: env.authMode });
+    res.json({
+      ok: true, app: 'RIWO AI', model: env.geminiModel,
+      geminiConfigured: Boolean(env.geminiApiKey),
+      tursoConnected: Boolean(env.tursoDatabaseUrl),
+      authMode: env.authMode
+    });
   });
 
   app.use('/api/auth', createAuthRoutes(repos));
@@ -58,6 +63,6 @@ export function createApp(dbPath = env.dbPath) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const { app } = createApp();
+  const { app } = await createApp();
   app.listen(env.port, () => console.log(`[RIWO AI] http://localhost:${env.port}`));
 }

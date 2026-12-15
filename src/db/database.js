@@ -1,24 +1,26 @@
-import * as sqlite from 'node:sqlite';
+import { createClient } from '@libsql/client';
 import fs from 'node:fs';
 import path from 'node:path';
 import { env } from '../config/env.js';
 import { hashPassword } from '../services/authService.js';
 
-const Database = sqlite.Database ?? sqlite.DatabaseSync;
 let dbInstance = null;
 
-export function initDatabase(dbPath = env.dbPath) {
-  if (dbPath !== ':memory:') {
+export async function initDatabase(dbPath = env.dbPath) {
+  const useRemote = Boolean(env.tursoDatabaseUrl) && dbPath !== ':memory:';
+  if (!useRemote && dbPath !== ':memory:') {
     fs.mkdirSync(path.dirname(dbPath), { recursive: true });
   }
 
-  const db = new Database(dbPath);
-  if (dbPath !== ':memory:') {
-    db.exec('PRAGMA journal_mode = WAL;');
-  }
-  db.exec('PRAGMA foreign_keys = ON;');
+  const db = useRemote
+    ? createClient({ url: env.tursoDatabaseUrl, authToken: env.tursoAuthToken || undefined })
+    : createClient({ url: dbPath === ':memory:' ? ':memory:' : `file:${dbPath}` });
 
-  db.exec(`
+  if (!useRemote) {
+    await db.execute('PRAGMA foreign_keys = ON');
+  }
+
+  await db.executeMultiple(`
     CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY,
       email TEXT UNIQUE NOT NULL,
@@ -35,7 +37,7 @@ export function initDatabase(dbPath = env.dbPath) {
       personality TEXT NOT NULL DEFAULT 'strategic',
       custom_instructions TEXT NOT NULL DEFAULT '',
       auto_memory INTEGER NOT NULL DEFAULT 1,
-      thinking_level TEXT NOT NULL DEFAULT 'MEDIUM',
+      thinking_level TEXT NOT NULL DEFAULT 'LOW',
       updated_at TEXT NOT NULL
     );
 
@@ -126,33 +128,34 @@ export function initDatabase(dbPath = env.dbPath) {
     );
   `);
 
-  ensureOwnerUser(db);
+  await ensureOwnerUser(db);
   dbInstance = db;
   return db;
 }
 
-function ensureOwnerUser(db) {
-  const existing = db.prepare(`SELECT id FROM users WHERE role = 'owner' LIMIT 1`).get();
-  if (existing) return existing;
+async function ensureOwnerUser(db) {
+  const existing = await db.execute(`SELECT id FROM users WHERE role = 'owner' LIMIT 1`);
+  if (existing.rows.length > 0) return existing.rows[0];
 
   const now = new Date().toISOString();
   const id = 'owner-1';
   const placeholderPass = hashPassword(env.ownerPin || 'riwo-local-owner-key');
 
-  db.prepare(`
-    INSERT INTO users (id, email, name, password_hash, role, created_at)
-    VALUES (?, ?, ?, ?, 'owner', ?)
-  `).run(id, env.ownerEmail, env.ownerName, placeholderPass, now);
-
-  db.prepare(`
-    INSERT INTO user_settings (user_id, language, assistant_name, personality, custom_instructions, auto_memory, thinking_level, updated_at)
-    VALUES (?, 'fa', 'RIWO AI', 'strategic', '', 1, 'MEDIUM', ?)
-  `).run(id, now);
+  await db.batch([
+    {
+      sql: `INSERT INTO users (id, email, name, password_hash, role, created_at) VALUES (?, ?, ?, ?, 'owner', ?)`,
+      args: [id, env.ownerEmail, env.ownerName, placeholderPass, now]
+    },
+    {
+      sql: `INSERT INTO user_settings (user_id, language, assistant_name, personality, custom_instructions, auto_memory, thinking_level, updated_at) VALUES (?, 'fa', 'RIWO AI', 'strategic', '', 1, 'LOW', ?)`,
+      args: [id, now]
+    }
+  ], 'write');
 
   return { id };
 }
 
-export function getDb() {
+export async function getDb() {
   if (!dbInstance) return initDatabase();
   return dbInstance;
 }

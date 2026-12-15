@@ -6,9 +6,7 @@ dotenv.config();
 
 const isProd = process.env.NODE_ENV === 'production';
 let sessionSecret = process.env.SESSION_SECRET?.trim();
-if (!sessionSecret) {
-  sessionSecret = crypto.randomBytes(32).toString('hex');
-}
+if (!sessionSecret) sessionSecret = crypto.randomBytes(32).toString('hex');
 
 export const env = {
   port: Number(process.env.PORT || 3000),
@@ -18,6 +16,8 @@ export const env = {
   geminiModel: process.env.GEMINI_MODEL?.trim() || 'gemini-4-hydrogen',
   geminiSearchModel: process.env.GEMINI_SEARCH_MODEL?.trim() || process.env.GEMINI_MODEL?.trim() || 'gemini-4-hydrogen',
   dbPath: path.resolve(process.env.DB_PATH || './data/riwo.db'),
+  tursoDatabaseUrl: process.env.TURSO_DATABASE_URL?.trim() || '',
+  tursoAuthToken: process.env.TURSO_AUTH_TOKEN?.trim() || '',
   uploadDir: path.resolve(process.env.UPLOAD_DIR || './uploads'),
   maxUploadBytes: Number(process.env.MAX_UPLOAD_MB || 10) * 1024 * 1024,
   authMode: (process.env.AUTH_MODE || 'owner').toLowerCase() === 'multiuser' ? 'multiuser' : 'owner',

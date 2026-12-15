@@ -124,7 +124,7 @@ export const TOOL_DECLARATIONS = [
 export async function executeSafeTool({ name, args, repos, userId, conversationId, activeTaskId, searchRunner = runGroundedWebSearch }) {
   switch (name) {
     case 'create_execution_plan': {
-      const task = repos.tasks.createWithSteps(userId, {
+      const task = await repos.tasks.createWithSteps(userId, {
         conversationId, title: args.title || 'Autonomous Task', goal: args.goal || args.title || '',
         steps: Array.isArray(args.steps) ? args.steps : [], status: 'running'
       });
@@ -134,15 +134,15 @@ export async function executeSafeTool({ name, args, repos, userId, conversationI
       const targetTaskId = args.task_id || activeTaskId;
       if (!targetTaskId) return { ok: false, error: 'No active task_id' };
       const status = ['pending', 'running', 'completed', 'failed'].includes(args.status) ? args.status : 'running';
-      const updated = repos.tasks.updateStep(userId, targetTaskId, Number(args.step_index), {
+      const updated = await repos.tasks.updateStep(userId, targetTaskId, Number(args.step_index), {
         status, resultSummary: args.result_summary || '', toolName: args.tool_name
       });
       if (!updated) return { ok: false, error: 'Task not found' };
       const allDone = updated.steps.length > 0 && updated.steps.every((s) => s.status === 'completed');
       const anyFailed = updated.steps.some((s) => s.status === 'failed');
-      if (anyFailed) repos.tasks.updateStatus(userId, targetTaskId, 'failed', args.result_summary || '');
-      else if (allDone) repos.tasks.updateStatus(userId, targetTaskId, 'completed', args.result_summary || '');
-      return { ok: true, task: repos.tasks.get(userId, targetTaskId) };
+      if (anyFailed) await repos.tasks.updateStatus(userId, targetTaskId, 'failed', args.result_summary || '');
+      else if (allDone) await repos.tasks.updateStatus(userId, targetTaskId, 'completed', args.result_summary || '');
+      return { ok: true, task: await repos.tasks.get(userId, targetTaskId) };
     }
     case 'web_search':
       return searchRunner(args.query);
@@ -150,7 +150,7 @@ export async function executeSafeTool({ name, args, repos, userId, conversationI
       try { return { ok: true, expression: args.expression, result: evaluateMathExpression(args.expression) }; }
       catch (err) { return { ok: false, expression: args.expression, error: err.message }; }
     case 'read_attachment': {
-      const att = repos.attachments.get(userId, args.attachment_id);
+      const att = await repos.attachments.get(userId, args.attachment_id);
       if (!att) return { ok: false, error: 'Attachment not found' };
       if (att.mime_type.startsWith('image/') || att.mime_type === 'application/pdf') {
         return { ok: true, info: `Binary attachment (${att.mime_type}) already in context.` };
@@ -162,7 +162,7 @@ export async function executeSafeTool({ name, args, repos, userId, conversationI
       try {
         let rawText = args.raw_data || '';
         if (args.attachment_id) {
-          const att = repos.attachments.get(userId, args.attachment_id);
+          const att = await repos.attachments.get(userId, args.attachment_id);
           if (!att) return { ok: false, error: 'Attachment not found' };
           rawText = await fs.readFile(path.join(env.uploadDir, att.stored_name), 'utf8');
         }
@@ -172,9 +172,9 @@ export async function executeSafeTool({ name, args, repos, userId, conversationI
         });
       } catch (err) { return { ok: false, error: err.message }; }
     case 'save_memory':
-      return { ok: true, memory: repos.memories.create(userId, { content: args.content, category: args.category || 'general', source: 'assistant' }) };
+      return { ok: true, memory: await repos.memories.create(userId, { content: args.content, category: args.category || 'general', source: 'assistant' }) };
     case 'list_memories':
-      return { ok: true, memories: repos.memories.list(userId) };
+      return { ok: true, memories: await repos.memories.list(userId) };
     default:
       return { ok: false, error: `Unknown tool "${name}"` };
   }
@@ -182,12 +182,12 @@ export async function executeSafeTool({ name, args, repos, userId, conversationI
 
 export async function executeApprovedAction({ approval, repos, userId }) {
   if (approval.tool_name === 'delete_memory') {
-    const deleted = repos.memories.delete(userId, approval.payload?.memory_id);
+    const deleted = await repos.memories.delete(userId, approval.payload?.memory_id);
     return deleted ? { ok: true, message: 'Memory deleted.' } : { ok: false, message: 'Memory not found.' };
   }
   const actionType = approval.payload?.action_type || approval.action_type;
   if (actionType === 'delete_data' && approval.payload?.target_conversation_id) {
-    const deleted = repos.conversations.delete(userId, approval.payload.target_conversation_id);
+    const deleted = await repos.conversations.delete(userId, approval.payload.target_conversation_id);
     return deleted ? { ok: true, message: 'Conversation deleted.' } : { ok: false, message: 'Not found.' };
   }
   if (env.actionWebhookUrl) {

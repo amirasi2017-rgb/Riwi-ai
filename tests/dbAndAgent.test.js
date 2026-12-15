@@ -5,21 +5,21 @@ import { createRepositories } from '../src/db/repositories.js';
 import { hashPassword } from '../src/services/authService.js';
 import { runAgentTurn, resumeAfterApproval } from '../src/services/agentOrchestrator.js';
 
-test('multi-user data isolation', () => {
-  const db = initDatabase(':memory:');
+test('multi-user data isolation', async () => {
+  const db = await initDatabase(':memory:');
   const repos = createRepositories(db);
-  const owner = repos.users.getOwner();
-  const user2 = repos.users.create({ email: 'u2@test.com', name: 'U2', passwordHash: hashPassword('123456') });
-  const mem = repos.memories.create(owner.id, { content: 'Owner secret' });
-  assert.equal(repos.memories.list(user2.id).length, 0);
-  assert.equal(repos.memories.delete(user2.id, mem.id), false);
+  const owner = await repos.users.getOwner();
+  const user2 = await repos.users.create({ email: 'u2@test.com', name: 'U2', passwordHash: hashPassword('123456') });
+  const mem = await repos.memories.create(owner.id, { content: 'Owner secret' });
+  assert.equal((await repos.memories.list(user2.id)).length, 0);
+  assert.equal(await repos.memories.delete(user2.id, mem.id), false);
 });
 
 test('autonomous agent plans, pauses for approval, and resumes honestly', async () => {
-  const db = initDatabase(':memory:');
+  const db = await initDatabase(':memory:');
   const repos = createRepositories(db);
-  const owner = repos.users.getOwner();
-  const conv = repos.conversations.create(owner.id, 'Test');
+  const owner = await repos.users.getOwner();
+  const conv = await repos.conversations.create(owner.id, 'Test');
   let step = 0;
   const mockAi = async () => {
     step++;
@@ -36,7 +36,7 @@ test('autonomous agent plans, pauses for approval, and resumes honestly', async 
     };
     return { text: 'Calculated 600. Message NOT sent externally.', functionCalls: [] };
   };
-  const turn = await runAgentTurn({ repos, user: owner, conversation: conv, userText: 'Calc and email', settings: repos.settings.get(owner.id), aiGenerator: mockAi });
+  const turn = await runAgentTurn({ repos, user: owner, conversation: conv, userText: 'Calc and email', settings: await repos.settings.get(owner.id), aiGenerator: mockAi });
   assert.equal(turn.status, 'awaiting_approval');
   const resumed = await resumeAfterApproval({ repos, user: owner, approval: turn.approval, decision: 'approve', aiGenerator: mockAi });
   assert.equal(resumed.executionResult.ok, false);

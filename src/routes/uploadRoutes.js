@@ -23,32 +23,34 @@ const upload = multer({
   }
 });
 
+const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+
 export function createUploadRoutes(repos) {
   const router = express.Router();
   router.use(requireAuth);
 
-  router.post('/', upload.single('file'), (req, res) => {
+  router.post('/', upload.single('file'), wrap(async (req, res) => {
     if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
     const ext = path.extname(req.file.originalname).toLowerCase();
     let mime = req.file.mimetype;
     if (mime === 'application/octet-stream') {
       mime = ext === '.md' ? 'text/markdown' : ext === '.csv' ? 'text/csv' : ext === '.json' ? 'application/json' : 'text/plain';
     }
-    const attachment = repos.attachments.create(req.user.id, {
+    const attachment = await repos.attachments.create(req.user.id, {
       conversationId: req.body?.conversationId || null,
       originalName: req.file.originalname, storedName: req.file.filename, mimeType: mime, sizeBytes: req.file.size
     });
     res.status(201).json({ attachment });
-  });
+  }));
 
-  router.get('/:id', (req, res) => {
-    const att = repos.attachments.get(req.user.id, req.params.id);
+  router.get('/:id', wrap(async (req, res) => {
+    const att = await repos.attachments.get(req.user.id, req.params.id);
     if (!att) return res.status(404).json({ error: 'Not found' });
     const fullPath = path.join(env.uploadDir, att.stored_name);
     if (!fs.existsSync(fullPath)) return res.status(404).json({ error: 'Missing file' });
     res.setHeader('Content-Type', att.mime_type);
     res.sendFile(fullPath);
-  });
+  }));
 
   return router;
 }
