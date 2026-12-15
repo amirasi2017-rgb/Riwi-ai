@@ -184,7 +184,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--g
   html[dir="ltr"] .sidebar { transform: translateX(-105%); }
   .sidebar.open { transform: translateX(0) !important; }
   .sidebar-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.65); z-index: 35; }
-  .mobile-bottom-nav { display: grid; grid-template-columns: repeat(4, 1fr); background: var(--bg-surface); border-top: 1px solid var(--border-subtle); padding-bottom: env(safe-area-inset-bottom); flex-shrink: 0; }
+  .mobile-bottom-nav { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--bg-surface); border-top: 1px solid var(--border-subtle); padding-bottom: env(safe-area-inset-bottom); flex-shrink: 0; }
   .bottom-tab { position: relative; background: none; border: none; color: var(--text-secondary); padding: 8px 4px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-family: inherit; font-size: 0.72rem; cursor: pointer; }
   .bottom-tab.active { color: var(--gold-bright); }
   .bottom-tab .nav-badge { position: absolute; top: 4px; inset-inline-end: 18%; }

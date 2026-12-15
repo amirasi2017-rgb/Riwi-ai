@@ -87,6 +87,7 @@
           <button class="nav-tab" data-view="tasks"><span data-i18n="navTasks"></span><span id="taskBadgeDesktop" class="nav-badge hidden">0</span></button>
           <button class="nav-tab" data-view="memories" data-i18n="navMemories"></button>
           <button class="nav-tab" data-view="settings" data-i18n="navSettings"></button>
+          <button id="adminNavDesktop" class="nav-tab hidden" data-view="admin" data-i18n="navAdmin"></button>
         </nav>
         <div class="topbar-end"><button id="langToggleTop" class="lang-chip">FA</button></div>
       </header>
@@ -140,10 +141,7 @@
             <label for="setServerUrl" data-i18n="settingServerUrl"></label>
             <input id="setServerUrl" type="text" dir="ltr" placeholder="https://your-riwo-server.onrender.com" />
           </div>
-          <div id="adminUsersGroup" class="field-group hidden">
-            <label data-i18n="adminUsersTitle"></label>
-            <div id="adminUsersList" class="cards-stack"></div>
-          </div>
+          
           <div class="field-group">
             <label for="setLanguage" data-i18n="settingLang"></label>
             <select id="setLanguage"><option value="fa">فارسی (RTL)</option><option value="en">English (LTR)</option></select>
@@ -169,11 +167,24 @@
         </form>
       </main>
 
+      <main id="view-admin" class="view panel-view">
+        <div class="panel-header">
+          <div><h2 data-i18n="adminTitle"></h2><p class="muted" data-i18n="adminSubtitle"></p></div>
+          <button id="refreshAdminBtn" class="btn-ghost" data-i18n="refresh"></button>
+        </div>
+        <div id="adminStatsGrid" class="stats-grid"></div>
+        <div class="inline-form-card">
+          <input id="adminSearchInput" type="text" />
+        </div>
+        <div id="adminUsersCards" class="cards-stack"></div>
+      </main>
+
       <nav class="mobile-bottom-nav">
         <button class="bottom-tab active" data-view="chat"><span>💬</span><small data-i18n="navChat"></small></button>
         <button class="bottom-tab" data-view="tasks"><span>⚡</span><small data-i18n="navTasks"></small><span id="taskBadgeMobile" class="nav-badge hidden">0</span></button>
         <button class="bottom-tab" data-view="memories"><span>🧠</span><small data-i18n="navMemories"></small></button>
         <button class="bottom-tab" data-view="settings"><span>⚙</span><small data-i18n="navSettings"></small></button>
+        <button id="adminNavMobile" class="bottom-tab hidden" data-view="admin"><span>👥</span><small data-i18n="navAdmin"></small></button>
       </nav>
     </div>
   </div>

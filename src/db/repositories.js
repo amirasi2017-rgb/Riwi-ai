@@ -26,7 +26,21 @@ export function createRepositories(db) {
       findById: (id) => one(`SELECT id, email, name, role, created_at FROM users WHERE id = ?`, [id]),
       findByEmailWithHash: (email) => one(`SELECT * FROM users WHERE lower(email) = lower(?)`, [email]),
       getOwner: () => one(`SELECT id, email, name, role, created_at FROM users WHERE role = 'owner' LIMIT 1`),
-      listAll: () => all(`SELECT id, email, name, role, created_at FROM users ORDER BY created_at DESC`),
+      listAll: () => all(`
+        SELECT u.id, u.email, u.name, u.role, u.created_at,
+          (SELECT COUNT(*) FROM conversations c WHERE c.user_id = u.id) AS conversation_count,
+          (SELECT COUNT(*) FROM messages m WHERE m.user_id = u.id) AS message_count
+        FROM users u ORDER BY u.created_at DESC
+      `),
+      getPlatformStats: () => one(`
+        SELECT
+          (SELECT COUNT(*) FROM users) AS total_users,
+          (SELECT COUNT(*) FROM conversations) AS total_conversations,
+          (SELECT COUNT(*) FROM messages) AS total_messages,
+          (SELECT COUNT(*) FROM tasks) AS total_tasks
+      `),
+      updateRole: async (userId, role) => (await run(`UPDATE users SET role = ? WHERE id = ?`, [role, userId])).rowsAffected > 0,
+      deleteUser: async (userId) => (await run(`DELETE FROM users WHERE id = ?`, [userId])).rowsAffected > 0,
       updatePassword: (userId, passwordHash) => run(`UPDATE users SET password_hash = ? WHERE id = ?`, [passwordHash, userId]),
       async create({ email, name, passwordHash, role = 'user' }) {
         const id = uid();

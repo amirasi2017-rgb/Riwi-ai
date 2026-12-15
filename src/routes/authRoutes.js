@@ -86,7 +86,23 @@ export function createAuthRoutes(repos) {
 
   router.get('/admin/users', requireAuth, wrap(async (req, res) => {
     if (req.user.role !== 'owner') return res.status(403).json({ error: 'Forbidden' });
-    res.json({ users: await repos.users.listAll() });
+    const [users, stats] = await Promise.all([repos.users.listAll(), repos.users.getPlatformStats()]);
+    res.json({ users, stats });
+  }));
+
+  router.patch('/admin/users/:id/role', requireAuth, wrap(async (req, res) => {
+    if (req.user.role !== 'owner') return res.status(403).json({ error: 'Forbidden' });
+    if (req.params.id === req.user.id) return res.status(400).json({ error: 'Cannot change your own role' });
+    const role = req.body?.role === 'owner' ? 'owner' : 'user';
+    if (!(await repos.users.updateRole(req.params.id, role))) return res.status(404).json({ error: 'User not found' });
+    res.json({ ok: true });
+  }));
+
+  router.delete('/admin/users/:id', requireAuth, wrap(async (req, res) => {
+    if (req.user.role !== 'owner') return res.status(403).json({ error: 'Forbidden' });
+    if (req.params.id === req.user.id) return res.status(400).json({ error: 'Cannot delete your own account' });
+    if (!(await repos.users.deleteUser(req.params.id))) return res.status(404).json({ error: 'User not found' });
+    res.json({ ok: true });
   }));
 
   router.post('/logout', (_req, res) => { clearSessionCookie(res); res.json({ ok: true }); });

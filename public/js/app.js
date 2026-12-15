@@ -50,6 +50,9 @@ function showAuthOverlay(session) {
 async function initializeWorkspace() {
   $('authOverlay').classList.add('hidden');
   if (state.authMode === 'multiuser') $('logoutBtn').classList.remove('hidden');
+  const isOwner = state.user?.role === 'owner';
+  $('adminNavDesktop')?.classList.toggle('hidden', !isOwner);
+  $('adminNavMobile')?.classList.toggle('hidden', !isOwner);
   const [{ settings }, convData, tasksData, memData] = await Promise.all([
     apiFetch('/api/settings'), apiFetch('/api/conversations'), apiFetch('/api/tasks'), apiFetch('/api/memories')
   ]);
@@ -68,6 +71,7 @@ function applyLanguage(lang) {
   document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(safeLang, el.dataset.i18n); });
   $('chatInput').placeholder = t(safeLang, 'chatPlaceholder');
   $('memoryContentInput').placeholder = t(safeLang, 'memoryPlaceholder');
+  if ($('adminSearchInput')) $('adminSearchInput').placeholder = t(safeLang, 'adminSearch');
   $('langToggleTop').textContent = safeLang === 'fa' ? 'FA' : 'EN';
   $('apiStatusPill').textContent = !state.serverOnline ? 'Offline' : (state.geminiConfigured ? 'Gemini Ready' : 'API Key Needed');
   $('activeViewTitle').textContent = state.settings.assistant_name || 'RIWO AI';
@@ -445,6 +449,7 @@ function switchView(viewName) {
   $(`view-${viewName}`).classList.add('active');
   document.querySelectorAll('[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === viewName));
   if (viewName === 'tasks' && state.serverOnline) refreshTasks();
+  if (viewName === 'admin' && state.user?.role === 'owner') loadAdminPanel();
 }
 
 function toggleLanguageQuick() {
@@ -475,6 +480,8 @@ function bindEvents() {
   $('chatInput').addEventListener('input', (e) => { e.target.style.height = 'auto'; e.target.style.height = `${Math.min(e.target.scrollHeight, 150)}px`; });
   $('fileInput').addEventListener('change', handleFileSelect);
   $('refreshTasksBtn').addEventListener('click', refreshTasks);
+  $('refreshAdminBtn')?.addEventListener('click', loadAdminPanel);
+  $('adminSearchInput')?.addEventListener('input', renderAdminPanel);
 
   $('addMemoryForm').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -565,47 +572,72 @@ function bindEvents() {
 function escapeText(str) { return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 bootstrap();
 
-async function loadAdminUsers() {
+
+let adminData = { users: [], stats: {} };
+async function loadAdminPanel() {
   try {
-    const { users } = await apiFetch('/api/auth/admin/users');
-    const box = $('adminUsersList');
-    if (!box) return;
-    box.innerHTML = '';
-    for (const u of users) {
-      const div = document.createElement('div');
-      div.className = 'step-item';
-      div.innerHTML = `<span>${escapeText(u.name)} — ${escapeText(u.email)}</span><span class="badge badge-awaiting_approval">${escapeText(u.role)}</span>`;
-      box.appendChild(div);
-    }
-  } catch {}
+    adminData = await apiFetch('/api/auth/admin/users');
+    renderAdminPanel();
+  } catch (err) { alert(err.message); }
 }
 
-let activeLightboxImg = '';
-function openLightbox(imageData) {
-  activeLightboxImg = imageData;
-  $('lightboxImg').src = imageData;
-  $('lightboxDownloadBtn').textContent = state.settings.language === 'en' ? '⬇ Download' : '⬇ دانلود تصویر';
-  $('imageLightbox').classList.remove('hidden');
-}
-function closeLightbox() {
-  $('imageLightbox').classList.add('hidden');
-  $('lightboxImg').src = '';
-  activeLightboxImg = '';
-}
-async function downloadImageData(imageData, btn) {
-  if (!imageData) return;
-  btn.disabled = true;
-  try {
-    const { downloadPath } = await apiFetch('/api/images/prepare', {
-      method: 'POST', body: JSON.stringify({ imageData })
-    });
-    const url = apiUrl(downloadPath);
-    const w = window.open(url, '_blank', 'noopener');
-    if (!w) {
-      const a = document.createElement('a');
-      a.href = url; a.target = '_blank'; a.download = 'riwo-ai-image.jpg';
-      document.body.appendChild(a); a.click(); a.remove();
+function renderAdminPanel() {
+  const lang = state.settings.language;
+  const st = adminData.stats || {};
+  $('adminStatsGrid').innerHTML = `
+    <div class="stat-card"><div class="stat-value">${st.total_users || 0}</div><div class="stat-label">${t(lang, 'statUsers')}</div></div>
+    <div class="stat-card"><div class="stat-value">${st.total_conversations || 0}</div><div class="stat-label">${t(lang, 'statConvs')}</div></div>
+    <div class="stat-card"><div class="stat-value">${st.total_messages || 0}</div><div class="stat-label">${t(lang, 'statMsgs')}</div></div>
+    <div class="stat-card"><div class="stat-value">${st.total_tasks || 0}</div><div class="stat-label">${t(lang, 'statTasks')}</div></div>
+  `;
+
+  const q = ($('adminSearchInput')?.value || '').trim().toLowerCase();
+  const filtered = (adminData.users || []).filter((u) =>
+    !q || u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q)
+  );
+
+  const list = $('adminUsersCards');
+  list.innerHTML = '';
+  for (const u of filtered) {
+    const card = document.createElement('div');
+    card.className = 'card';
+    const joined = new Date(u.created_at).toLocaleDateString(lang === 'fa' ? 'fa-IR' : 'en-US');
+    card.innerHTML = `
+      <div class="card-top">
+        <div>
+          <strong>${escapeText(u.name)}</strong>
+          <div class="muted" dir="ltr" style="text-align:start;">${escapeText(u.email)}</div>
+        </div>
+        <span class="badge ${u.role === 'owner' ? 'badge-awaiting_approval' : 'badge-completed'}">${escapeText(u.role)}</span>
+      </div>
+      <div class="muted">${t(lang, 'statConvs')}: ${u.conversation_count || 0} · ${t(lang, 'statMsgs')}: ${u.message_count || 0} · ${joined}</div>
+    `;
+
+    if (u.id !== state.user?.id) {
+      const actions = document.createElement('div');
+      actions.className = 'approval-actions';
+
+      const roleBtn = document.createElement('button');
+      roleBtn.className = 'btn-ghost small-btn';
+      const nextRole = u.role === 'owner' ? 'user' : 'owner';
+      roleBtn.textContent = nextRole === 'owner' ? t(lang, 'makeAdmin') : t(lang, 'makeUser');
+      roleBtn.addEventListener('click', async () => {
+        await apiFetch(`/api/auth/admin/users/${u.id}/role`, { method: 'PATCH', body: JSON.stringify({ role: nextRole }) });
+        await loadAdminPanel();
+      });
+
+      const delBtn = document.createElement('button');
+      delBtn.className = 'btn-danger small-btn';
+      delBtn.textContent = t(lang, 'delete');
+      delBtn.addEventListener('click', async () => {
+        if (!confirm(t(lang, 'confirmDeleteUser'))) return;
+        await apiFetch(`/api/auth/admin/users/${u.id}`, { method: 'DELETE' });
+        await loadAdminPanel();
+      });
+
+      actions.append(roleBtn, delBtn);
+      card.appendChild(actions);
     }
-  } catch (err) { alert(err.message); }
-  finally { btn.disabled = false; }
+    list.appendChild(card);
+  }
 }
