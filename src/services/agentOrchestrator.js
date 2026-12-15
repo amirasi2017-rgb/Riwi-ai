@@ -47,7 +47,7 @@ export async function runAgentTurn({
 }) {
   const memories = await repos.memories.list(user.id);
   const systemInstruction = buildSystemInstruction({ settings, memories, user });
-  const history = await repos.messages.listByConversation(user.id, conversation.id, 30);
+  const history = await repos.messages.listByConversation(user.id, conversation.id, 12);
   const contents = [];
 
   for (const msg of history) {

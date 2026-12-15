@@ -13,6 +13,7 @@ export const env = {
   nodeEnv: process.env.NODE_ENV || 'development',
   isProd,
   geminiApiKey: process.env.GEMINI_API_KEY?.trim() || '',
+  groqApiKey: process.env.GROQ_API_KEY?.trim() || '',
   geminiModel: process.env.GEMINI_MODEL?.trim() || 'gemini-3.8-flash',
   geminiSearchModel: process.env.GEMINI_SEARCH_MODEL?.trim() || process.env.GEMINI_MODEL?.trim() || 'gemini-3.8-flash',
   dbPath: path.resolve(process.env.DB_PATH || './data/riwo.db'),
